@@ -1,3 +1,6 @@
 /target
 /.worktrees
 /.deps
+
+# a test opens a Windows-style path and leaves an empty file named after it in the cwd
+C:*
