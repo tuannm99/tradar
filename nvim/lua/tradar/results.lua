@@ -669,93 +669,6 @@ function M.pin_result()
   notify(e.pinned and ('pinned %s — a new run of it opens its own tab'):format(e.label or 'result') or 'unpinned')
 end
 
---- A result's whole grid as `columns, rows` -- every loaded row, whatever
---- filter or sort is on; documents flattened as in the table view.
-local function full_grid(r)
-  if r.kind == 'documents' then return render.flatten(r.rows, r.field_order) end
-  return r.columns, r.rows
-end
-
-local function run_title(r)
-  return ('%s%s'):format(r.label or 'result', r.at and (' @' .. os.date('%H:%M:%S', r.at)) or '')
-end
-
-local function show_diff(a, b)
-  local lines
-  if a.kind == 'text' or b.kind == 'text' then
-    if a.kind ~= b.kind then return notify('a response can only be compared with another response', vim.log.levels.WARN) end
-    local d = vim.diff(table.concat(a.lines, '\n') .. '\n', table.concat(b.lines, '\n') .. '\n', { result_type = 'unified', ctxlen = 3 })
-    lines = { ('tradar diff  %s  →  %s'):format(run_title(a), run_title(b)) }
-    if d == '' then
-      lines[#lines + 1] = 'no differences in the body'
-    else
-      vim.list_extend(lines, vim.split(d, '\n', { plain = true, trimempty = true }))
-    end
-  else
-    local ca, ra = full_grid(a)
-    local cb, rb = full_grid(b)
-    local keys = (b.edit and b.edit.keys) or (a.edit and a.edit.keys)
-    local d, err = rdiff.compare(ca, ra, cb, rb, keys)
-    if not d then return notify(err, vim.log.levels.WARN) end
-    local note = (a.shown < a.total or b.shown < b.total) and ' (rows not loaded are not compared)' or ''
-    lines = rdiff.lines(d, run_title(a), run_title(b))
-    if note ~= '' then lines[2] = lines[2] .. note end
-  end
-  local buf = scratch('tradar://diff', state.diff_buf)
-  state.diff_buf = buf
-  set_lines(buf, lines)
-  vim.api.nvim_buf_call(buf, function()
-    vim.cmd([[syntax match DiffAdd /^+.*/]])
-    vim.cmd([[syntax match DiffDelete /^-.*/]])
-    vim.cmd([[syntax match DiffChange /^\~.*/]])
-    vim.cmd([[syntax match DiffChange /^@@.*/]])
-    vim.cmd([[syntax match Comment /^tradar diff.*\|^matched by.*\|^only .*/]])
-  end)
-  vim.keymap.set('n', 'q', function()
-    local w = vim.fn.bufwinid(buf)
-    if w ~= -1 then vim.api.nvim_win_close(w, true) end
-  end, { buffer = buf, desc = 'tradar: close the diff' })
-  if vim.fn.bufwinid(buf) == -1 then
-    local origin = vim.api.nvim_get_current_win()
-    vim.cmd(('botright %dsplit'):format(math.min(math.max(#lines + 1, 6), 20)))
-    vim.api.nvim_win_set_buf(0, buf)
-    vim.wo.wrap = false
-    vim.api.nvim_set_current_win(origin)
-  end
-end
-
---- `<leader>rD` / `:TradarDiff [n]`: what changed between two results of the
---- same shape -- rows added, removed and cells changed, matched by the key
---- column(s). With no argument: the tab's previous run against the latest
---- (or, while looking at an earlier run with `[R`, that run against the
---- latest); with none to compare, pick another tab. `n`: tab `n` (before)
---- against the one on screen (after).
-function M.diff_result(arg)
-  if results_blocked() then return end
-  local log = state.result_log
-  local e = log[state.result_pos or 0]
-  if not e or e.kind == 'affected' then return notify('no table result on screen to compare', vim.log.levels.WARN) end
-  local n = tonumber(arg)
-  if n then
-    local a = log[n]
-    if not a or a.kind == 'affected' or a == e or (a.kind == 'text') ~= (e.kind == 'text') then return notify(('tab %s is not another result of the same kind'):format(arg), vim.log.levels.WARN) end
-    return show_diff(a, e)
-  end
-  if state.result ~= e and state.result and state.result.hist then return show_diff(state.result, e) end
-  if e.history and #e.history > 0 then return show_diff(e.history[1], e) end
-  local items = {}
-  for i, other in ipairs(log) do
-    if other ~= e and other.kind ~= 'affected' and (other.kind == 'text') == (e.kind == 'text') then items[#items + 1] = i end
-  end
-  if #items == 0 then return notify('nothing to compare with yet — run it again, or open another result', vim.log.levels.WARN) end
-  vim.ui.select(items, {
-    prompt = 'compare with (before)',
-    format_item = function(i) return ('%d  %s  (%d rows)'):format(i, log[i].label or '', log[i].total or 0) end,
-  }, function(i)
-    if i then show_diff(log[i], e) end
-  end)
-end
-
 --- `<leader>r1`..`9`: result tab `n`.
 function M.goto_result(n)
   if results_blocked() then return end
@@ -995,22 +908,6 @@ function M.more(cb)
   end)
 end
 
-local function all_rows(cb)
-  local r = state.result
-  if not r then return notify('no result to use', vim.log.levels.WARN) end
-  if r.shown >= r.total then return cb(r) end
-  if r.closed then
-    notify(('only the %d rows loaded before a newer result closed this one'):format(r.shown), vim.log.levels.WARN)
-    return cb(r)
-  end
-  local function step()
-    if r.shown >= r.total or state.result ~= r then return cb(r) end
-    M.more(step)
-  end
-  notify(('loading the remaining %d rows…'):format(r.total - r.shown))
-  step()
-end
-
 local function yank(text, what)
   vim.fn.setreg('"', text)
   pcall(vim.fn.setreg, '+', text)
@@ -1031,69 +928,6 @@ local function cell_at()
   return row, render.column_at(r.spans, vim.fn.virtcol('.'))
 end
 
-local function export_text(fmt, r)
-  if r.kind == 'text' then return table.concat(r.lines, '\n') .. '\n' end
-  local columns, rows = r.columns, r.rows
-  if r.kind == 'documents' then
-    -- Documents keep their real structure as JSON; the flat formats use the
-    -- same flattened columns as the table view.
-    if fmt == 'json' then
-      local text = render.pretty(r.rows)
-      if r.field_order then
-        -- Rebuild per item so each keeps its stored top-level order.
-        local parts = {}
-        for i, item in ipairs(r.rows) do parts[i] = render.pretty(item, r.field_order[i], '  ') end
-        text = '[\n' .. table.concat(vim.tbl_map(function(p) return '  ' .. p end, parts), ',\n') .. '\n]'
-      end
-      return text .. '\n'
-    end
-    columns, rows = render.flatten(r.rows, r.field_order)
-  end
-  if fmt == 'csv' then return render.csv(columns, rows) end
-  if fmt == 'json' then return render.json(columns, rows) end
-  if fmt == 'md' or fmt == 'markdown' then return render.markdown(columns, rows) end
-  if fmt == 'tsv' then return render.tsv(columns, rows, true) .. '\n' end
-  return nil, 'unknown format `' .. tostring(fmt) .. '` (csv, json, md, tsv)'
-end
-
---- " — NOT the whole result …" when the server stopped reading early: an
---- export or yank of a cut-short result must not look complete.
-local function cut_note(r)
-  if r.closed and r.shown < r.total then
-    return (' — NOT the whole result: only the %d of %d rows loaded before a newer result closed it'):format(r.shown, r.total)
-  end
-  if not r.truncated then return '' end
-  return (' — NOT the whole result: stopped at %d rows (setup{ max_rows } reads more)'):format(#r.rows)
-end
-
---- Yanks the whole result (every row, loading what's missing) in `fmt`.
-function M.yank_all(fmt)
-  all_rows(function(r)
-    local text, err = export_text(fmt, r)
-    if not text then return notify(err, vim.log.levels.WARN) end
-    yank(text, ('%d rows as %s%s'):format(#r.rows, fmt, cut_note(r)))
-  end)
-end
-
---- Writes the whole result to `path` (asks if omitted).
-function M.export(fmt, path)
-  fmt = fmt or 'csv'
-  all_rows(function(r)
-    local text, err = export_text(fmt, r)
-    if not text then return notify(err, vim.log.levels.WARN) end
-    local function write(target)
-      if not target or target == '' then return end
-      local f, open_err = io.open(vim.fn.expand(target), 'w')
-      if not f then return notify(open_err, vim.log.levels.ERROR) end
-      f:write(text)
-      f:close()
-      notify(('wrote %d rows to %s%s'):format(#r.rows, target, cut_note(r)), r.truncated and vim.log.levels.WARN or nil)
-    end
-    if path and path ~= '' then return write(path) end
-    vim.ui.input({ prompt = 'Export to: ', default = 'result.' .. fmt, completion = 'file' }, write)
-  end)
-end
-
 ctx.show = show
 ctx.show_result = show_result
 ctx.show_text = show_text
@@ -1109,3 +943,4 @@ ctx.paint_results = paint_results
 ctx.results_title = results_title
 ctx.sync_editable = sync_editable
 ctx.yank = yank
+ctx.results_blocked = results_blocked
