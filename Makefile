@@ -35,7 +35,7 @@ clippy: ## Lint the whole workspace, warnings as errors
 check: fmt-check clippy test-unit ## Fast pre-commit gate: fmt + clippy + tests that don't need Docker
 
 test-nvim: ## Neovim plugin tests (nvim/tests/*_spec.lua, headless, SQLite only; needs nvim + python3). ONLY=name runs matching specs
-	$(CARGO) build -p tradar-server
+	$(CARGO) build -p tradar-server --example greeter_fixture
 	nvim/tests/run.sh $(ONLY)
 
 test: ## Run every test in the workspace (needs Docker for postgres/redis/mongo/elasticsearch)

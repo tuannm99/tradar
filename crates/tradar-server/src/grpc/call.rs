@@ -47,6 +47,15 @@ pub struct GrpcError {
 
 impl From<Status> for GrpcError {
     fn from(status: Status) -> Self {
+        // tonic reports its own client-side deadline as CANCELLED "Timeout
+        // expired"; what the caller set was a deadline, and gRPC's code for
+        // that is DEADLINE_EXCEEDED.
+        if status.code() == tonic::Code::Cancelled && status.message() == "Timeout expired" {
+            return Self {
+                code: tonic::Code::DeadlineExceeded as i32,
+                message: "deadline exceeded: the call took longer than its deadline".to_string(),
+            };
+        }
         Self {
             code: status.code() as i32,
             message: status.message().to_string(),
