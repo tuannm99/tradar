@@ -165,3 +165,14 @@ fn an_unknown_method_is_an_error() {
     assert!(skeleton(&pool(), "demo.Svc", "Nope", false).is_err());
     assert!(skeleton(&pool(), "demo.Nope", "Do", false).is_err());
 }
+
+#[test]
+fn a_client_side_timeout_is_deadline_exceeded_not_cancelled() {
+    let e = GrpcError::from(tonic::Status::cancelled("Timeout expired"));
+    assert_eq!(e.code, tonic::Code::DeadlineExceeded as i32);
+    assert!(e.message.contains("deadline"), "{}", e.message);
+    // A real cancellation keeps its code and message.
+    let e = GrpcError::from(tonic::Status::cancelled("by the client"));
+    assert_eq!(e.code, tonic::Code::Cancelled as i32);
+    assert_eq!(e.message, "by the client");
+}

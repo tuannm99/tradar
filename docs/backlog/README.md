@@ -128,3 +128,4 @@ Nhóm theo chủ đề, trong mỗi nhóm theo thứ tự thời gian. Mục m�
 - [`app-wide-ux-gaps-2026-10-02.md`](app-wide-ux-gaps-2026-10-02.md) — `--help`/`--version`, màu lỗi nhất quán, `/`-filter history/snippet, HTTP response search+wrap, scroll migration panel, Mongo `MAX_ROWS`+`truncated`.
 - [`nvim-static-keywords-2026-11-04.md`](nvim-static-keywords-2026-11-04.md) — gợi ý từ khoá tĩnh khi connection chưa mở/lỗi/không có (`keywords {driver}`, protocol 1.19).
 - [`remove-tui-2026-12-23.md`](remove-tui-2026-12-23.md) — gỡ hẳn TUI (`tradar-app`, `tradar-query-workbench`, `tradar-connector-spi`, feature `tui`).
+- [`grpc-real-server-2026-12-23.md`](grpc-real-server-2026-12-23.md) — spec workbench gRPC chạy trên server gRPC thật; sửa deadline báo `CANCELLED`.
