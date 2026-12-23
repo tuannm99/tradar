@@ -1,5 +1,5 @@
 //! MySQL/MariaDB connector: implements `QueryDriver` directly against
-//! `sqlx`, and exposes it to `tradar-app` only through `connector()` --
+//! `sqlx`, and exposes it only through `opener()` --
 //! nothing else in this crate is `pub`. One driver for both: MariaDB speaks
 //! the same wire protocol sqlx's `mysql` feature targets, and the
 //! `information_schema` queries below are plain standard SQL both servers
@@ -465,16 +465,7 @@ fn stringify_column(row: &MySqlRow, index: usize) -> String {
     text.to_string()
 }
 
-#[cfg(feature = "tui")]
-mod tui;
-#[cfg(feature = "tui")]
-pub use tui::connector;
-// The crate's tests drive the TUI path too (`QueryEngine`, `SavedConnection`).
-#[cfg(all(test, feature = "tui"))]
-#[allow(unused_imports)]
-use tui::*;
-
-/// Opens a connected driver for `tradar-server` -- no TUI types involved.
+/// Opens a connected driver for `tradar-server`.
 pub fn opener() -> Box<dyn tradar_query::DriverOpener> {
     Box::new(Opener)
 }

@@ -1,7 +1,7 @@
 //! Cassandra connector: implements `QueryDriver` directly against the
 //! `scylla` crate (a pure-Rust CQL binary-protocol client that also speaks
 //! to real Apache Cassandra, not just ScyllaDB), and exposes it to
-//! `tradar-app` only through `connector()` -- nothing else in this crate is
+//! only through `opener()` -- nothing else in this crate is
 //! `pub`, so the driver's internals stay this crate's own business, not
 //! something the rest of the app can reach into.
 
@@ -258,16 +258,7 @@ impl QueryDriver for CassandraDriver {
     }
 }
 
-#[cfg(feature = "tui")]
-mod tui;
-#[cfg(feature = "tui")]
-pub use tui::connector;
-// The crate's tests drive the TUI path too (`QueryEngine`, `SavedConnection`).
-#[cfg(all(test, feature = "tui"))]
-#[allow(unused_imports)]
-use tui::*;
-
-/// Opens a connected driver for `tradar-server` -- no TUI types involved.
+/// Opens a connected driver for `tradar-server`.
 pub fn opener() -> Box<dyn tradar_query::DriverOpener> {
     Box::new(Opener)
 }

@@ -2,111 +2,42 @@
 
 Mô tả **kiến trúc hiện tại** của tradar — hình dạng thật của code hôm nay, không phải nhật ký quá trình đi tới đó. Lý do/đánh đổi cho từng quyết định, kèm bug phát hiện lúc làm và test đã chạy, nằm trong `docs/backlog/` (một file mỗi sub-project, mục lục ở `docs/backlog/README.md`) — file này chỉ trỏ sang khi cần.
 
-## Hai giao diện, một bộ connector
+## Kiến trúc
 
-`tradar` có hai client dùng chung đúng một bộ connector crate:
+`tradar` là một server headless cộng một client:
 
-- **Neovim + `tradar-server`** — giao diện chính. `tradar-server` là một JSON-RPC server headless giữ mọi connection đã mở; nhiều session Neovim dùng chung một tiến trình server. Xem "Server headless" bên dưới.
-- **TUI (`tradar-app`)** — **deprecated** (không phát triển thêm, không sửa chủ động; chỉ làm khi có người yêu cầu). Vẫn phải build/test qua, vẫn là một client hợp lệ của cùng connector.
+- **`tradar-server`** — JSON-RPC server giữ mọi connection đã mở; nhiều session Neovim dùng chung một tiến trình. Xem "Server headless" bên dưới.
+- **Neovim (`nvim/`)** — editor/điều hướng/vim-motion, nói chuyện với server qua unix socket.
 
-Cả hai không phụ thuộc lẫn nhau — chúng chỉ cùng phụ thuộc `tradar-query` và các connector crate. Server **không** kéo theo gì của TUI (ratatui, `tradar-query-workbench`, `tradar-connector-spi`).
+TUI (`tradar-app`, `tradar-query-workbench`, `tradar-connector-spi`) **đã gỡ** (2026-12-23) — lịch sử ở `docs/backlog/`, còn trong git.
 
 ## Bố cục workspace
 
 ```
-Cargo.toml                    [workspace], default-members = ["crates/tradar-app"]
+Cargo.toml                    [workspace], default-members = ["crates/tradar-server"]
 crates/
   tradar-query/                — trait QueryDriver + kiểu kết quả/schema, tách statement, completion (CompletionSource), edit, CrudOp,
                                   with_connect_timeout, trait DriverOpener. Không UI, không phụ thuộc crate nào trong workspace
-  tradar-core/                 — storage, Capability; với feature `ui` (mặc định): Action, trait Component, config, theme, keymap, ui
-  tradar-connector-spi/        — (TUI) trait Connector, trait Session, ConnectorDescriptor
-  tradar-query-workbench/      — (TUI) QueryEngine (implement Session), QueryScreenComponent + sub-component; `query_driver` = re-export `tradar-query`
+  tradar-core/                 — storage (`connections.toml`, queries, snippets, session)
   tradar-connector-{postgres,mysql,sqlite,mongo,elasticsearch,redis,cassandra,clickhouse}/
-                                — implement QueryDriver; `opener()` cho server; với feature `tui` (mặc định): Connector/Session cho TUI (`tui.rs`)
+                                — implement QueryDriver; `opener()` cho server
   tradar-connector-{kafka,rabbitmq,http,socket}/
-                                — không có ngôn ngữ query; phần dùng chung không UI (`api`/`request`/`preview`/`tail`) luôn có,
-                                  Connector/Session + Screen (`session.rs`, `screen.rs`) sau feature `tui` (mặc định)
-  tradar-app/   [[bin]] "tradar" — registry() + event loop (TUI)
+                                — không có ngôn ngữ query; chỉ phần dùng chung nhỏ (`tail`/`api`/`request`/`preview`),
+                                  logic kết nối nằm ở module riêng trong `tradar-server`
   tradar-server/                — JSON-RPC server headless cho Neovim (xem "Server headless")
 ```
 
 Hướng phụ thuộc, Cargo enforce (không chỉ quy ước):
 
-- `tradar-query` không phụ thuộc gì trong workspace (và không có UI).
-- `tradar-core` không phụ thuộc gì trong workspace khi tắt `ui`; feature `ui` thêm ratatui/crossterm/arboard và `tradar-query` (để re-export `CrudOp`).
-- `tradar-connector-spi` phụ thuộc `tradar-core` + `tradar-query`.
-- `tradar-query-workbench` phụ thuộc `tradar-core` + `tradar-connector-spi` + `tradar-query`.
-- 8 connector dạng query phụ thuộc `tradar-query`; chỉ với feature `tui` mới thêm `tradar-core`/`tradar-connector-spi`/`tradar-query-workbench`. `tradar-server` dùng chúng với `default-features = false`, nên `cargo tree -p tradar-server` không có crate TUI nào. 4 connector còn lại (Kafka/RabbitMQ/HTTP/Socket) chỉ phụ thuộc `tradar-connector-spi`/`tradar-core`.
-- `tradar-app` là crate duy nhất phụ thuộc mọi connector crate. Không connector nào phụ thuộc connector khác hay phụ thuộc `tradar-app`.
+- `tradar-query` và `tradar-core` không phụ thuộc gì trong workspace.
+- 8 connector dạng query chỉ phụ thuộc `tradar-query`; 4 connector còn lại không phụ thuộc crate nào trong workspace.
+- `tradar-server` là crate duy nhất phụ thuộc mọi connector crate (qua feature). Không connector nào phụ thuộc connector khác.
 
-**Quy tắc cách ly**: code trong mỗi connector crate chỉ implement `QueryDriver`/`Connector`/`Session`, không `pub` ra struct cụ thể nào — chỉ `pub fn opener() -> Box<dyn DriverOpener>` (server) và, với `tui`, `pub fn connector() -> Box<dyn Connector>` (TUI). Thêm một database mới = một crate connector mới implement đúng các trait này, một dòng dependency + feature trong `tradar-app/Cargo.toml` (và `tradar-server/Cargo.toml` nếu nó có `QueryDriver`), một dòng trong `registry()`. Không bao giờ cần sửa `tradar-query`, `tradar-query-workbench`, `tradar-connector-spi`, `tradar-core`, hay connector crate khác.
-
-## `Connector` → `Session` → `Screen`
-
-```rust
-#[async_trait]
-pub trait Connector: Send + Sync {
-    fn descriptor(&self) -> &ConnectorDescriptor;
-    async fn connect(&self, connection: SavedConnection) -> anyhow::Result<Box<dyn Session>>;
-}
-
-pub trait Session: Send + Sync {
-    fn tick(&mut self) -> bool; // rút channel nội bộ có giới hạn mỗi lần gọi, trả true nếu có gì đổi
-    fn build_screen(self: Box<Self>, action_tx: UnboundedSender<Action>, restore: Option<&str>) -> Box<dyn Component>;
-}
-```
-
-- **Connector**: factory gần như stateless — nhận `SavedConnection`, tạo `Session`. Nơi duy nhất làm handshake ban đầu.
-- **Session**: actor sống lâu dài, sở hữu mọi IO — connection/client handle, background task, channel nội bộ, cache. **Chỉ Session được spawn task hay giữ channel** — Screen không bao giờ làm IO trực tiếp. Một phím bấm → lời gọi method đồng bộ trên Session (vd `session.submit_query(text)`) → Session spawn task cho IO thật → `tick()` rút kết quả có giới hạn mỗi lần gọi (firehose-safe: một Kafka consumer hàng nghìn msg/giây không được phép làm đói render).
-- **Screen**: implement `Component`, cái `RootComponent` thực sự giữ và route phím/draw tới. Đọc state của Session để render.
-
-Connector dạng query: `QueryEngine` (trong `tradar-query-workbench`) implement `Session`, `build_screen()` trả `QueryScreenComponent`. Bốn connector phi-query (Kafka/RabbitMQ/HTTP/Socket): mỗi cái tự implement `Session` + `Screen` riêng (`KafkaScreen`/`RabbitScreen`/`HttpScreen`/`SocketScreen`), không sidebar chung — mỗi connector có "entity cấp 1" hình dạng khác (topic/queue/request/raw byte), không ép vào cây navigator chung.
-
-`Component` (`tradar-core`) có nhiều method với default — chỉ `handle_key_event`/`update`/`draw` bắt buộc. Một Screen mới chỉ cần 3 cái đó cộng `tick` (forward `Session::tick()`) và override default nào nó thực sự cần (`outline`, `connection_alive`, `status_hints`, ...).
-
-## Trait `QueryDriver`
-
-Tám connector dạng query (Postgres, MySQL, SQLite, MongoDB, Elasticsearch, Redis, Cassandra, ClickHouse) implement chung một trait (`crates/tradar-query/src/lib.rs`; kiểu dữ liệu, `fetch`, `edit`, `snippet`, `completion`, `candidates`... nằm trong các module con của crate, re-export ở gốc; TUI vẫn gọi qua đường cũ `tradar_query_workbench::query_driver`):
-
-```rust
-#[async_trait]
-pub trait QueryDriver: Send + Sync {
-    async fn connect(&mut self) -> anyhow::Result<()>;
-    async fn list_schema(&self) -> anyhow::Result<Vec<SchemaInfo>>;
-    async fn execute(&self, query: &str) -> anyhow::Result<QueryResult>;
-    fn export_curl(&self, _query: &str) -> Option<String> { None }
-    fn edit_source(&self, _query: &str) -> Option<String> { None }
-    fn edit_sql(&self, _edit: &RowEdit) -> Option<String> { None }
-    fn insert_sql(&self, _table: &str, _values: &[(String, String)]) -> Option<String> { None }
-    async fn ping(&self) -> anyhow::Result<()> { Ok(()) }
-    fn in_transaction(&self) -> bool { false }
-    fn cancel_query(&self) -> anyhow::Result<()> { Ok(()) }
-    fn column_sources(&self, _query: &str, _columns: &[String]) -> Option<Vec<Option<String>>> { None }
-    fn edit_key_columns(&self) -> Option<&[String]> { None }
-}
-```
-
-Mọi method ngoài 3 cái đầu đều có default — driver nào không override thì hành xử y như trước khi method đó tồn tại. Điểm chính:
-
-- `QueryResult` là enum `Table { columns, rows, truncated }` (SQL/ClickHouse) hay `Documents { items, truncated }` (Mongo/ES/Redis) — `truncated` báo kết quả bị cắt ở `MAX_ROWS`, không phải toàn bộ.
-- `edit_source`/`edit_sql`/`edit_key_columns` là cặp method đứng sau sửa cell/xoá dòng ngay trên bảng kết quả — chỉ driver mới biết cú pháp của chính nó, `tradar-query-workbench` không tự viết câu lệnh sửa. `column_sources` giải quyết cùng câu hỏi cho kết quả `JOIN` nhiều bảng (ai trong `columns` đến từ bảng nào).
-- `ping`/`in_transaction` phục vụ badge UI (connection rớt, đang trong transaction) — round-trip rẻ nhất driver có.
-- `cancel_query` là huỷ **thật** phía database (khác `cancel()` chỉ bỏ future đang chờ) — chỉ Postgres (`pg_cancel_backend`) và SQLite (`sqlite3_interrupt` qua FFI) override.
-
-Phạm vi ngôn ngữ: Postgres/MySQL/SQLite/ClickHouse/Cassandra nhận SQL/CQL tuỳ ý (`SQL_KEYWORDS`/`split_sql_statements` dùng chung). Elasticsearch (Dev Tools console style: `METHOD /path` + JSON body), Redis (một dòng lệnh, tách khoảng trắng), MongoDB (`db.<collection>.<method>(...)`, chain `find().sort().limit()`) chỉ chấp nhận một tập con có chủ đích, không phải toàn bộ ngôn ngữ gốc.
-
-## `ConnectorDescriptor` và `Capability`
-
-```rust
-pub enum Capability { Query, Schema, Streaming, Publish, Tail, Explain, Export }
-pub struct ConnectorDescriptor { pub id: &'static str, pub display_name: &'static str, pub icon: &'static str, pub capabilities: &'static [Capability] }
-```
-
-Khai báo một connector *có thể làm gì* mà không hardcode danh tính — chưa có UI nào branch theo field này.
+**Quy tắc cách ly**: connector crate chỉ implement `QueryDriver`, không `pub` ra struct cụ thể nào — chỉ `pub fn opener() -> Box<dyn DriverOpener>`. Thêm một database mới = một crate connector mới implement đúng trait này, một dòng dependency + feature trong `tradar-server/Cargo.toml`, một dòng trong `registry()`. Không bao giờ cần sửa `tradar-query`, `tradar-core`, hay connector crate khác.
 
 ## Registry + feature flags
 
-`registry()` là nơi duy nhất biết toàn bộ tập connector: ở `tradar-app/src/main.rs` gọi `connector()` của mỗi crate đã compile vào, dựng `HashMap<String, Box<dyn Connector>>` key theo `descriptor().id`; ở `tradar-server/src/lib.rs` gọi `opener()`, dựng `HashMap<String, Box<dyn DriverOpener>>` key theo `DriverOpener::id()` (cùng id). `connect` của server: `opener.open(target)` rồi tải schema **một lần** (trước đây đi qua `Connector::connect` → `QueryEngine` của TUI rồi ép kiểu ngược bằng `as_any().downcast_ref`, tải schema hai lần). Mỗi connector nằm sau một Cargo feature cùng tên id (`postgres`, `kafka`, ...), `default` gộp tất cả. Một `connection.driver` không match trong registry là lỗi runtime (`"unknown connector '{id}': not compiled into this build"`), không phải lỗi compile-time.
+`registry()` (`tradar-server/src/lib.rs`) là nơi duy nhất biết toàn bộ tập connector query: gọi `opener()` của mỗi crate đã compile vào, dựng `HashMap<String, Box<dyn DriverOpener>>` key theo `DriverOpener::id()`. `connect` của server: `opener.open(target)` rồi tải schema **một lần**. Mỗi connector nằm sau một Cargo feature cùng tên id (`postgres`, `kafka`, ...), `default` gộp tất cả. Một `connection.driver` không match trong registry là lỗi runtime (`"unknown connector '{id}': not compiled into this build"`), không phải lỗi compile-time.
 
 ## Server headless (`tradar-server`) + plugin Neovim
 
@@ -114,7 +45,7 @@ Khai báo một connector *có thể làm gì* mà không hardcode danh tính �
 nvim (nvim/lua/tradar)  ──JSON-RPC, từng dòng, unix socket──>  tradar-server  ──>  QueryDriver  ──>  database
 ```
 
-`tradar-server` phụ thuộc `tradar-query` + `tradar-core` (không `ui`, chỉ để đọc `connections.toml`) + các connector crate có `QueryDriver` qua feature, đều tắt `tui`, (cùng tên feature `tradar-app` dùng). `gRPC`/`Kafka`/`Socket`/`RabbitMQ`/`HTTP` không đi qua `registry`/`QueryDriver` (không có ngôn ngữ query) — mỗi cái sống trong module riêng (`grpc.rs` + thư mục `grpc/`, `kafka.rs`/`socket.rs`/`rabbitmq.rs`/`http.rs`), không dùng `Session` của TUI (dựng quanh `tick()` cho vòng lặp vẽ, không hợp một server JSON-RPC thuần) mà tự nói thẳng với client library hoặc (RabbitMQ/HTTP) tự gọi `reqwest`; phần thuần dùng chung (kiểu Management API + `parse_target` + request có auth của RabbitMQ, `parse_headers`/`resolve_url` của HTTP, `hex_preview` của Socket, `ephemeral_group_id` của Kafka) lấy từ module không UI của connector crate tương ứng, dùng với `default-features = false`.
+`tradar-server` phụ thuộc `tradar-query` + `tradar-core` (chỉ để đọc `connections.toml`) + các connector crate có `QueryDriver` qua feature. `gRPC`/`Kafka`/`Socket`/`RabbitMQ`/`HTTP` không đi qua `registry`/`QueryDriver` (không có ngôn ngữ query) — mỗi cái sống trong module riêng (`grpc.rs` + thư mục `grpc/`, `kafka.rs`/`socket.rs`/`rabbitmq.rs`/`http.rs`), tự nói thẳng với client library hoặc (RabbitMQ/HTTP) tự gọi `reqwest`; phần thuần dùng chung (kiểu Management API + `parse_target` + request có auth của RabbitMQ, `parse_headers`/`resolve_url` của HTTP, `hex_preview` của Socket, `ephemeral_group_id` của Kafka) lấy từ module không UI của connector crate tương ứng.
 
 Mỗi module implement trait `Extension` (`extension.rs`): tự giữ state của mình, trả lời các method `<driver>.*`, báo `is_connected` cho `connections.list`, liệt kê/đóng connection của mình (`connected`/`close` — idle TTL và `disconnect` chung dùng), tự dọn khi client ngắt kết nối (`client_disconnected`) và tự nhận `cancel` cho call đang chạy. `server.rs` (cùng `server/connections|query|editing.rs`) chỉ route theo tiền tố method tới extension tương ứng — không có field, nhánh dispatch hay feature gate riêng cho từng connector; danh sách extension (và feature gate của chúng) nằm đúng một chỗ, `extension::all()`. Thêm một connector kiểu này = một module mới + một dòng trong `extension::all()`, không sửa `server.rs`.
 
@@ -160,5 +91,4 @@ Lỗi: `-32601` method lạ, `-32602` params sai, `-32000` lỗi driver/server (
 ## Non-goals
 
 - Dynamic plugin loading (`.so`/`.wasm`, hệ sinh thái plugin bên thứ ba) — connector là Rust crate compile tĩnh vào binary.
-- Kubernetes/SSH/Docker connector — shape `Connector`/`Session`/`Screen` đã tính tới các hệ thống không phải query, nhưng chưa có kế hoạch cụ thể.
-- Bất kỳ UI nào thực sự branch theo `Capability` — enum/descriptor đã định nghĩa sẵn, dùng nó là việc tương lai.
+- Kubernetes/SSH/Docker connector — chưa có kế hoạch cụ thể.

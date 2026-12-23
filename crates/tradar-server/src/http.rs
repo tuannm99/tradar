@@ -1,10 +1,8 @@
 //! HTTP over `tradar-server`: a Postman-style request/response, no query
 //! language and (like RabbitMQ) no push-channel -- a plain request/response
 //! method, same shape `grpc.rs`/`rabbitmq.rs` already use. Sends inline
-//! rather than through `tradar-connector-http`'s TUI `HttpSession` (a
-//! `tick()`-driven queue for a render loop; a JSON-RPC call already *is* the
-//! async boundary), but `parse_headers`/`resolve_url` come from that crate's
-//! TUI-free `request` module so both interfaces build requests the same way.
+//! (a JSON-RPC call already *is* the async boundary); `parse_headers`/
+//! `resolve_url` come from `tradar-connector-http`'s `request` module.
 
 use serde::Serialize;
 use tradar_connector_http::{parse_headers, resolve_url, split_insecure};

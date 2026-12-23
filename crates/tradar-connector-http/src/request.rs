@@ -1,5 +1,5 @@
 //! Turning what the user typed into a request: headers and the URL relative
-//! to the connection's base. Shared by the TUI session and `tradar-server`.
+//! to the connection's base. Used by `tradar-server`.
 
 /// Parses `raw` (one `Key: Value` header per line, blank lines ignored)
 /// into pairs -- kept as a free function so it's unit-testable without a

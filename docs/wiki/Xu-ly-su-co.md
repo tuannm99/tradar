@@ -112,10 +112,6 @@ Kết quả chỉ sửa được khi đến từ **một bảng có khoá chính
 
 Kết quả SQL/CQL và Mongo bị giới hạn số dòng đọc về để không nạp cả bảng khổng lồ vào RAM (Mongo `find`/`aggregate` dừng ở 10.000 document và báo "truncated"). Thêm `LIMIT`/bộ lọc, hoặc dùng `<leader>rm` để tải thêm trang.
 
-## TUI: cấu hình không có tác dụng
-
-`config.toml` hỏng thì TUI in cảnh báo ra stderr rồi dùng mặc định. `vim-mode` chỉ áp dụng sau khi khởi động lại.
-
 ## Vẫn không được?
 
 Mở issue tại https://github.com/tuannm99/tradar/issues kèm kết quả `:checkhealth tradar` và phiên bản (`tradar --version`).

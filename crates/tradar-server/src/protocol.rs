@@ -1,6 +1,6 @@
-//! Wire shapes: how `tradar-query-workbench`'s types become JSON. Kept apart
+//! Wire shapes: how `tradar-query`'s types become JSON. Kept apart
 //! from `server.rs` so the protocol's vocabulary is readable in one place and
-//! so the workbench crate never needs a `serde` dependency just for this.
+//! so `tradar-query` never needs a `serde` dependency just for this.
 
 use serde_json::{Value, json};
 
