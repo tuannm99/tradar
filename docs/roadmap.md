@@ -4,12 +4,12 @@ Việc **đang mở/chưa scope xong** sống ở đây — ngắn, dễ quét. 
 
 ## Hướng đi hiện tại
 
-**Giao diện chính là Neovim + `tradar-server`**, không phải TUI (`tradar-app` **deprecated**: không phát triển thêm, chỉ làm khi có người yêu cầu). Xem `docs/architecture.md`.
+**Giao diện là Neovim + `tradar-server`.** TUI (`tradar-app`) đã **gỡ** ngày 2026-12-23. Xem `docs/architecture.md`.
 
 ## Thứ tự tiếp theo
 
 1. **Dùng thật vài ngày trên database của chính mình** (người dùng làm, không phải việc code) — mọi lỗi gặp được vào đây trước tính năng mới.
-2. ~~Quyết định cuối về TUI~~ — **đã chốt: deprecated** (2026-10-31). Không phát triển thêm, không sửa chủ động (chỉ khi có người yêu cầu); vẫn nằm trong cây và phải build/test qua; không xoá.
+2. ~~TUI~~ — deprecated 2026-10-31, **gỡ hẳn 2026-12-23** (`docs/backlog/remove-tui-2026-12-23.md`).
 3. **Kiểm chứng trên backend thật** những gì mới chỉ có spec SQLite hoặc stub: workbench gRPC qua một server gRPC thật (hiện `rpc.request` giả lập ở `restbench_spec`; phía server đã có test tonic thật), result tabs/lọc/diff/`rA` trên Postgres/MySQL/Mongo/ES/Redis, màu request trên terminal thật, blink.cmp thật (hiện chỉ gọi nguồn trực tiếp).
 4. **Mở rộng đã đề xuất, chưa làm** (làm khi có nhu cầu): lọc/sắp xếp phía server cho Mongo và ES (như `rA` của SQL); thêm dòng mới ngay trong lưới Mongo; chạy cheatsheet trên nhiều version DB trong CI (entry cần version tối thiểu: Postgres 12+, Redis 6+); proxy theo từng connection (`?proxy=`/`?noproxy=1`, hiện chỉ biến môi trường của server, gRPC chưa đi qua proxy); cheatsheet riêng của người dùng cho HTTP/gRPC; lọc request/response phía server cho body rất lớn; biến request theo connection trong `connections.toml` (hiện `setup{ request_vars }` + `@x` trong file).
 
@@ -19,7 +19,7 @@ Việc **đang mở/chưa scope xong** sống ở đây — ngắn, dễ quét. 
 
 **Mongo/Elasticsearch — ý tưởng chưa scope** (chuyển từ `docs/next-run.md` cũ, ghi 2026-09-10, chưa việc nào được code; làm khi có nhu cầu thật, mỗi mục cần hỏi lại chủ dự án trước khi code):
 - **ES `GET <index>/_doc/<id>` tách thành 1 row có `_id`** (rủi ro thấp nhất): response này vẫn hiện nguyên envelope `{_index,_id,_version,found,_source}` trong khi `_search` đã được `unwrap_search_hits` (`crates/tradar-connector-elasticsearch/src/response.rs`) tách thành từng hit. Thêm hàm tương tự (gộp `_id` + field của `_source`; `found:false` → 0 row, không lỗi), gọi trong `execute()` cạnh `unwrap_search_hits`, nhận diện bằng body (`found` + `_source` ở top-level, không có `hits`).
-- **Row-edit cho `GET <index>/_doc/<id>`** — `edit_source` chỉ nhận đúng 1 index tường minh; shape này chỉ có 1 document nên không lo multi-index, tách index + id thẳng từ path. **Row-edit cho multi-index/wildcard `_search`** thì khó hơn hẳn: phải mang `_index` của từng hit vào row và đổi `RowEdit`/`edit_sql` (dùng chung với SQL/Mongo) đọc `_index` từ row thay vì giả định 1 index cố định. Lưu ý row-edit hiện là tính năng của TUI đã deprecated — cân nhắc lại có đáng làm không trước khi đụng tới.
+- **Row-edit cho `GET <index>/_doc/<id>`** — `edit_source` chỉ nhận đúng 1 index tường minh; shape này chỉ có 1 document nên không lo multi-index, tách index + id thẳng từ path. **Row-edit cho multi-index/wildcard `_search`** thì khó hơn hẳn: phải mang `_index` của từng hit vào row và đổi `RowEdit`/`edit_sql` (dùng chung với SQL/Mongo) đọc `_index` từ row thay vì giả định 1 index cố định.
 - **Mongo `bulkWrite`** — mongosh có, ta chưa hỗ trợ. Đường vào cụ thể: thêm 1 nhánh `"bulkWrite"` cạnh `insertOne`/`updateMany` trong `run_method` (`crates/tradar-connector-mongo/src/run.rs`), parse mảng operation (mỗi phần tử đúng 1 key `insertOne`/`updateOne`/`deleteOne`/...) thành `WriteModel` rồi gọi `Collection::bulk_write` thật (không tự lặp từng op — mất tính "1 write" của MongoDB); `reject_chain()` như các method khác; không editable. **Câu cần hỏi trước khi code**: có hỗ trợ option `ordered: false` ngay không, hay giữ mặc định `ordered: true` (dừng ở lỗi đầu tiên).
 - **Elasticsearch**: chưa có auth (Basic/API key) hay TLS client-cert cho cluster cần bảo mật; `_bulk` chỉ forward nguyên văn, không có trợ giúp gì thêm; `_msearch` (`{responses:[...]}`) cần logic tách riêng. `_count` không có `hits` nên không có gì để tách row — đúng, không phải thiếu sót.
 - **Mongo**: `startSession`/transaction vẫn cố tình ngoài phạm vi (`docs/architecture.md`); `aggregate(...)` chưa nhận chain (`.explain()` có thể hữu ích).
@@ -78,7 +78,7 @@ Quét nhanh — chi tiết/lý do đầy đủ nằm trong `docs/backlog/<file>.
 - [x] HTTP: buffer request sửa được — `docs/backlog/http-request-buffer-2026-10-21.md`
 - [x] RabbitMQ publish buffer + refresh — `docs/backlog/rabbitmq-publish-buffer-2026-10-21.md`
 - [x] Kafka tail: tạm dừng/lọc/xoá/nối lại — `docs/backlog/kafka-tail-controls-2026-10-21.md`
-- [x] Quyết định cuối: **TUI deprecated** (không xoá, chỉ làm khi có người yêu cầu) — 2026-10-31
+- [x] **TUI deprecated** 2026-10-31, rồi **gỡ hẳn** 2026-12-23 — `docs/backlog/remove-tui-2026-12-23.md`
 - [x] Tách phần client dùng chung giữa connector crate và module `tradar-server` — `docs/backlog/dedupe-non-query-connectors-2026-10-22.md` (bước 3 review kiến trúc 2026-10-22)
 - [x] Đường dẫn socket quá dài — `docs/backlog/small-fixes-socket-telescope-2026-10-22.md`
 - [ ] Đóng gói: Windows named pipe

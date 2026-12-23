@@ -1,5 +1,5 @@
 //! The RabbitMQ Management API's shapes and how a target URL becomes a base
-//! URL + credentials + vhost. Shared by the TUI session and `tradar-server`.
+//! URL + credentials + vhost. Used by `tradar-server`.
 
 use serde::{Deserialize, Serialize};
 

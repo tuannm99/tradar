@@ -1,4 +1,4 @@
-//! Consumer settings for tailing a topic. Shared by the TUI session and
+//! Consumer settings for tailing a topic. Used by
 //! `tradar-server`.
 
 use std::sync::atomic::{AtomicU64, Ordering};

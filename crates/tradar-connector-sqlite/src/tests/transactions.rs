@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn a_transaction_through_query_engine_does_not_get_stuck_pending() {
+async fn a_write_inside_a_transaction_reports_the_row_it_added() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("test.db");
     let mut driver = SqliteDriver::new(path.to_str().unwrap());
@@ -10,53 +10,19 @@ async fn a_transaction_through_query_engine_does_not_get_stuck_pending() {
         .execute("CREATE TABLE users (id INTEGER)")
         .await
         .unwrap();
-    let driver: std::sync::Arc<dyn QueryDriver> = std::sync::Arc::new(driver);
-    let mut engine = QueryEngine::new(
-        driver,
-        SavedConnection {
-            name: "test".to_string(),
-            driver: "sqlite".to_string(),
-            target: path.to_str().unwrap().to_string(),
-        },
-        Ok(Vec::new()),
-    );
 
-    // Bounded by wall-clock time, not by a count of yields: the query runs
-    // on sqlx's own SQLite worker thread, which on a loaded CI machine can
-    // take longer than any fixed number of `yield_now`s.
-    async fn settle(engine: &mut QueryEngine) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while std::time::Instant::now() < deadline {
-            engine.tick();
-            if !engine.is_pending() {
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    driver.execute("BEGIN").await.unwrap();
+    match driver
+        .execute("INSERT INTO users VALUES (1)")
+        .await
+        .unwrap()
+    {
+        QueryResult::Affected { rows } => {
+            assert_eq!(rows, 1, "the insert must report the row it actually added")
         }
-        panic!("query never settled");
+        _ => panic!("expected an Affected result"),
     }
-
-    engine.submit_query("BEGIN".to_string());
-    settle(&mut engine).await;
-    assert!(
-        !engine.is_pending(),
-        "BEGIN's outcome must be drained, not leave `pending` stuck"
-    );
-
-    engine.submit_query("INSERT INTO users VALUES (1)".to_string());
-    settle(&mut engine).await;
-    assert!(
-        !engine.is_pending(),
-        "the insert inside the transaction must also settle"
-    );
-    match engine.take_outcome() {
-        Some(QueryOutcome::Completed {
-            result: QueryResult::Affected { rows },
-        }) => assert_eq!(rows, 1, "the insert must report the row it actually added"),
-        Some(QueryOutcome::Completed { .. }) => panic!("expected an Affected result"),
-        Some(QueryOutcome::Failed { error }) => panic!("insert failed: {error}"),
-        None => panic!("no outcome to take"),
-    }
+    driver.execute("COMMIT").await.unwrap();
 }
 
 #[tokio::test]

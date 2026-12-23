@@ -1,5 +1,4 @@
-//! How received bytes are shown. Shared by the TUI session and
-//! `tradar-server`.
+//! How received bytes are shown. Used by `tradar-server`.
 
 /// How many bytes of a non-text entry to show before truncating -- a full
 /// multi-line `xxd`-style dump (as `docs/architecture.md`'s design

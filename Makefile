@@ -2,8 +2,7 @@ DOCKER_SERVICES := postgres mysql redis mongo elasticsearch5 elasticsearch7 elas
 
 .PHONY: help build build-slim run fmt fmt-check clippy check \
 	test test-unit test-docker test-nvim \
-	test-core test-connector-spi test-workbench test-app \
-	test-sqlite test-socket test-kafka test-kafka-server test-postgres test-mysql test-redis test-mongo test-elasticsearch test-clickhouse test-http \
+	test-core test-sqlite test-socket test-kafka-server test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse \
 	up down ps
 
 CARGO := cargo
@@ -15,13 +14,13 @@ help: ## List available targets
 	@printf "  %-20s %s\n" "down-<service>" "Stop and remove one docker-compose service, e.g. \`make down-postgres\`"
 	@printf "  %-20s %s\n" "" "  -> $(DOCKER_SERVICES)"
 
-build: ## cargo build --workspace (every connector feature enabled, the default)
+build: ## cargo build --workspace (every default feature enabled)
 	$(CARGO) build --workspace
 
-build-slim: ## Build `tradar` with only the connectors in FEATURES, e.g. `make build-slim FEATURES=mongo,elasticsearch` -- skips every other connector's own dependencies entirely (no rdkafka/scylla/sqlx pulled in for a build that doesn't need them)
-	$(CARGO) build -p tradar-app --no-default-features --features $(FEATURES)
+build-slim: ## Build `tradar-server` with only the connectors in FEATURES, e.g. `make build-slim FEATURES=mongo,elasticsearch` -- skips every other connector's own dependencies entirely (no scylla/sqlx pulled in for a build that doesn't need them)
+	$(CARGO) build -p tradar-server --no-default-features --features $(FEATURES)
 
-run: ## cargo run (tradar binary)
+run: ## cargo run (tradar-server, the headless server)
 	$(CARGO) run
 
 fmt: ## Apply cargo fmt to the whole workspace
@@ -42,7 +41,7 @@ test-nvim: ## Neovim plugin tests (nvim/tests/*_spec.lua, headless, SQLite only;
 test: ## Run every test in the workspace (needs Docker for postgres/redis/mongo/elasticsearch)
 	$(CARGO) test --workspace
 
-test-unit: ## Tests that never touch Docker or need Kafka's native toolchain (cmake/gcc/libcurl-dev): core, connector-spi, query-workbench, sqlite, socket, app
+test-unit: ## Tests that never touch Docker or need Kafka's native toolchain (cmake/gcc/libcurl-dev): core, query, sqlite, socket, rabbitmq/http/kafka helpers, tradar-server (default features)
 	$(CARGO) test --workspace \
 		--exclude tradar-connector-postgres \
 		--exclude tradar-connector-mysql \
@@ -50,31 +49,12 @@ test-unit: ## Tests that never touch Docker or need Kafka's native toolchain (cm
 		--exclude tradar-connector-mongo \
 		--exclude tradar-connector-elasticsearch \
 		--exclude tradar-connector-cassandra \
-		--exclude tradar-connector-clickhouse \
-		--exclude tradar-connector-rabbitmq \
-		--exclude tradar-connector-kafka \
-		--exclude tradar-connector-http \
-		--exclude tradar-app
-	# tradar-app on its own, built without the `kafka` feature -- otherwise
-	# it'd still pull in `tradar-connector-kafka` (and so `rdkafka`/cmake)
-	# as a default-feature dependency even though the crate itself is
-	# excluded above; see the feature flags in crates/tradar-app/Cargo.toml.
-	$(CARGO) test -p tradar-app --no-default-features \
-		--features postgres,mysql,sqlite,mongo,elasticsearch,redis,cassandra,clickhouse,rabbitmq,http,socket
+		--exclude tradar-connector-clickhouse
 
-test-docker: test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse test-rabbitmq test-kafka test-kafka-server test-http ## Every connector whose tests need a Docker daemon (testcontainers)
+test-docker: test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse test-kafka-server ## Every connector whose tests need a Docker daemon (testcontainers)
 
-test-core: ## tradar-core only (keymap, storage, theme, config, ui, vim_list)
+test-core: ## tradar-core only (storage, capability)
 	$(CARGO) test -p tradar-core --lib
-
-test-connector-spi: ## tradar-connector-spi only (CONNECT_TIMEOUT etc.)
-	$(CARGO) test -p tradar-connector-spi --lib
-
-test-workbench: ## tradar-query-workbench only (query editor, results, engine -- no Docker)
-	$(CARGO) test -p tradar-query-workbench --lib
-
-test-app: ## tradar-app only (components, RootComponent -- no Docker)
-	$(CARGO) test -p tradar-app --lib
 
 test-sqlite: ## tradar-connector-sqlite only (real temp-file DB, no Docker)
 	$(CARGO) test -p tradar-connector-sqlite --lib
@@ -103,17 +83,8 @@ test-cassandra: ## tradar-connector-cassandra only -- needs Docker (testcontaine
 test-clickhouse: ## tradar-connector-clickhouse only -- needs Docker (testcontainers-modules)
 	$(CARGO) test -p tradar-connector-clickhouse --lib
 
-test-rabbitmq: ## tradar-connector-rabbitmq only -- needs Docker (testcontainers, GenericImage since no testcontainers-modules support)
-	$(CARGO) test -p tradar-connector-rabbitmq --lib
-
-test-kafka: ## tradar-connector-kafka only -- needs Docker (testcontainers, GenericImage since no testcontainers-modules support)
-	$(CARGO) test -p tradar-connector-kafka --lib
-
 test-kafka-server: ## tradar-server's kafka.* end to end -- needs Docker + the `kafka` feature; set TRADAR_DOCKER_HOST_NETWORK=1 on a Docker without a bridge network
 	$(CARGO) test -p tradar-server --features kafka --test rpc_kafka
-
-test-http: ## tradar-connector-http only -- needs Docker (testcontainers, GenericImage; no long-lived compose service since it targets arbitrary URLs, not one fixed backend)
-	$(CARGO) test -p tradar-connector-http --lib
 
 # --- docker-compose (docker-compose.yml) ---
 # These are long-lived dev instances for manually running `tradar` against,

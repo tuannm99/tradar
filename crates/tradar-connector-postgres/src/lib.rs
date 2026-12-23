@@ -1,6 +1,6 @@
 //! PostgreSQL connector: implements `QueryDriver` directly against `sqlx`,
-//! and exposes it to `tradar-app` only through `connector()` -- nothing
-//! else in this crate is `pub`.
+//! and exposes it only through `opener()` -- nothing else in this crate is
+//! `pub`.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -495,16 +495,7 @@ fn stringify_column(row: &PgRow, index: usize) -> String {
     text
 }
 
-#[cfg(feature = "tui")]
-mod tui;
-#[cfg(feature = "tui")]
-pub use tui::connector;
-// The crate's tests drive the TUI path too (`QueryEngine`, `SavedConnection`).
-#[cfg(all(test, feature = "tui"))]
-#[allow(unused_imports)]
-use tui::*;
-
-/// Opens a connected driver for `tradar-server` -- no TUI types involved.
+/// Opens a connected driver for `tradar-server`.
 pub fn opener() -> Box<dyn tradar_query::DriverOpener> {
     Box::new(Opener)
 }

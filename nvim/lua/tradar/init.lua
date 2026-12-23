@@ -5,7 +5,9 @@
 -- add their functions to the same public table (`require('tradar.ctx').M`):
 --   conn      connection binding, ensure_connected, statusline, spinner
 --   history   the per-user query history
---   results   the results buffer: paint, paging, zoom, yank/export
+--   results   the results buffer: paint, paging, tabs, zoom, filter/sort
+--   resultsdiff   comparing two results
+--   resultsexport yank/export of a whole result
 --   resultskeys   the results buffer's keymaps
 --   running   running statements (selection, diagnostics, guard)
 --   connfile  editing connections.toml
@@ -28,6 +30,8 @@ local resolve_buf = ctx.resolve_buf
 require('tradar.conn')
 require('tradar.history')
 require('tradar.results')
+require('tradar.resultsdiff')
+require('tradar.resultsexport')
 require('tradar.resultskeys')
 require('tradar.running')
 require('tradar.connfile')

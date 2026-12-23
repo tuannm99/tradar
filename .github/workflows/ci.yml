@@ -57,10 +57,7 @@ jobs:
           - test-elasticsearch
           - test-cassandra
           - test-clickhouse
-          - test-rabbitmq
-          - test-kafka
           - test-kafka-server
-          - test-http
     name: docker (${{ matrix.target }})
     steps:
       - uses: actions/checkout@v5
