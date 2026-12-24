@@ -25,13 +25,6 @@ fn table_ddl_delegates_to_the_shared_ddl_builder() {
 }
 
 #[test]
-fn supports_migrations_is_true() {
-    let driver = PostgresDriver::new("postgres://user:pass@127.0.0.1:1/db");
-
-    assert!(driver.supports_migrations());
-}
-
-#[test]
 fn crud_snippet_forwards_a_column_selection_to_the_shared_sql_builder() {
     let driver = PostgresDriver::new("postgres://user:pass@127.0.0.1:1/db");
     let entry = SchemaInfo {

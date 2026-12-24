@@ -14,3 +14,7 @@ TUI đã deprecated từ 2026-10-31 (không phát triển thêm) nhưng vẫn ph
 - `nvim/lua/tradar/results.lua` (1111 → 946 dòng): so sánh hai result sang `resultsdiff.lua`, yank/export cả result sang `resultsexport.lua`.
 - `nvim/lua/tradar/restbench.lua` (882 → 752 dòng): completion của workbench sang `restcomplete.lua` (cài vào `M` của workbench bằng `require('tradar.restcomplete')(M, context)`).
 - Không đổi hành vi; spec hiện có bao phủ.
+
+## Dọn tiếp (2026-12-24)
+
+Phần TUI để lại mà không còn ai gọi: `tradar-core` chỉ giữ `connections.toml` (bỏ `queries`/`snippets`/`session`/`http_requests`); `QueryDriver` bỏ `browse_entry`, `browse_command`, `export_curl`, `supports_migrations`; dependency thừa ở crate `http`/`socket`/`rabbitmq`; comment nhắc TUI. `:checkhealth` không còn khuyên thêm connection bằng TUI.

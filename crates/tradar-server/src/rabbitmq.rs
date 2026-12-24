@@ -3,7 +3,7 @@
 //! push-channel -- the Management HTTP API has no streaming endpoint, so
 //! every operation here is a plain request/response, the same shape
 //! `grpc.rs` already uses. The Management API's shapes, `parse_target` and the authenticated
-//! request come from `tradar-connector-rabbitmq` (its TUI-free `api`
+//! request come from `tradar-connector-rabbitmq` (its `api`
 //! module); the calls and the JSON-RPC surface live here.
 
 use serde_json::json;
@@ -57,8 +57,7 @@ pub async fn queues(conn: &RabbitConnection) -> anyhow::Result<Vec<QueueInfo>> {
 }
 
 /// The default (nameless) exchange is implicit and not something a user
-/// can browse bindings for -- skipped, same as the TUI's own
-/// `refresh_exchanges`.
+/// can browse bindings for -- skipped.
 pub async fn exchanges(conn: &RabbitConnection) -> anyhow::Result<Vec<ExchangeInfo>> {
     let response = conn
         .request(
@@ -100,7 +99,7 @@ pub async fn peek(conn: &RabbitConnection, queue: &str) -> anyhow::Result<Vec<Me
         .json(&json!({
             "count": PEEK_COUNT,
             // Requeues immediately after ack, so peeking repeatedly never
-            // drains the queue -- same as the TUI's own `peek_messages`.
+            // drains the queue.
             "ackmode": "ack_requeue_true",
             "encoding": "auto",
         }))

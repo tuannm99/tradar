@@ -10,7 +10,7 @@ use async_trait::async_trait;
 use crate::QueryDriver;
 
 /// How long any connector may spend opening a connection before it gives
-/// up. The TUI shows nothing but a frozen picker while a connect is in
+/// up. The client shows nothing new while a connect is in
 /// flight, so a backend that waits on an unreachable host reads as a hung
 /// app rather than a failed connect -- which is exactly the bug this once
 /// was for Postgres (sqlx's 30s default). Five seconds is long enough for a
@@ -36,8 +36,7 @@ pub async fn with_connect_timeout<T>(
 }
 
 /// Opens a connected driver straight from a connection target. What
-/// `tradar-server` keeps per connector id -- unlike the TUI's
-/// `Connector`/`Session`, nothing here builds a screen or an engine, and the
+/// `tradar-server` keeps per connector id; the
 /// schema is left for the caller to load (once).
 #[async_trait]
 pub trait DriverOpener: Send + Sync {

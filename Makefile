@@ -53,7 +53,7 @@ test-unit: ## Tests that never touch Docker or need Kafka's native toolchain (cm
 
 test-docker: test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse test-kafka-server ## Every connector whose tests need a Docker daemon (testcontainers)
 
-test-core: ## tradar-core only (storage, capability)
+test-core: ## tradar-core only (connections.toml)
 	$(CARGO) test -p tradar-core --lib
 
 test-sqlite: ## tradar-connector-sqlite only (real temp-file DB, no Docker)

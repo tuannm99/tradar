@@ -1,6 +1,5 @@
 -- blink.cmp source: completion from tradar-server, so `alias.` offers that
--- table's columns, a table after JOIN ranks FK-related ones first, etc. --
--- exactly what the TUI offers, because it is the same code answering.
+-- table's columns, a table after JOIN ranks FK-related ones first, etc.
 local source = {}
 
 -- LSP CompletionItemKind numbers, which blink uses for icons/sorting.

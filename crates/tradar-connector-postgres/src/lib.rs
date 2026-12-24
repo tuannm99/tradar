@@ -228,7 +228,7 @@ mod cheatsheet;
 impl QueryDriver for PostgresDriver {
     async fn connect(&mut self) -> anyhow::Result<()> {
         // sqlx's own default here is 30s, which against an unreachable
-        // host made the TUI look hung rather than reporting a failed
+        // host made the client look hung rather than reporting a failed
         // connect. Set from the shared budget every connector now honours
         // -- and kept on the pool rather than left to the caller's wrapper,
         // because it also bounds acquires made later, mid-query.
@@ -263,10 +263,6 @@ impl QueryDriver for PostgresDriver {
 
     fn table_ddl(&self, op: &query_driver::TableDesignerOp) -> Option<String> {
         Some(query_driver::build_table_ddl(op))
-    }
-
-    fn supports_migrations(&self) -> bool {
-        true
     }
 
     fn edit_source(&self, query: &str) -> Option<String> {

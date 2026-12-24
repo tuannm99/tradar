@@ -49,8 +49,7 @@ const DEFAULT_FETCH_ROWS: usize = 1_000;
 struct State {
     drivers: HashMap<String, Arc<dyn QueryDriver>>,
     /// Built once per connection (keywords + schema) and rebuilt whenever
-    /// `schema` is called, the same lifetime the TUI gives its own
-    /// `CompletionSource` -- never per keystroke.
+    /// `schema` is called -- never per keystroke.
     completions: HashMap<String, Arc<CompletionSource>>,
     cursors: HashMap<u64, StoredResult>,
     cursor_order: VecDeque<u64>,

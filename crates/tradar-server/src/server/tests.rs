@@ -80,10 +80,9 @@ fn idle_ttl_accepts_seconds_and_suffixes_and_can_be_turned_off() {
     assert_eq!(idle::parse_ttl(Some("5d")), Some(idle::DEFAULT_IDLE_TTL));
 }
 
-/// `connect` opens the driver itself and loads the schema exactly once --
-/// it used to go through the TUI's `QueryEngine`, which loaded it too.
+/// `connect` opens the driver itself and loads the schema exactly once.
 #[tokio::test]
-async fn connect_loads_the_schema_once_and_needs_no_tui() {
+async fn connect_loads_the_schema_once() {
     use std::sync::atomic::AtomicUsize;
     use tradar_query::{DriverOpener, QueryResult, SchemaInfo};
 

@@ -181,8 +181,7 @@ local function quote_ident(name, driver)
 end
 
 --- Always a string literal: Postgres, SQLite and MySQL all coerce `'1'` to
---- a number where the column is numeric, so one shape covers every type
---- (the same choice the TUI's row edit makes).
+--- a number where the column is numeric, so one shape covers every type.
 local function quote_literal(value, driver)
   local v = tostring(value):gsub("'", "''")
   if driver == 'mysql' then v = v:gsub('\\', '\\\\') end
@@ -204,8 +203,7 @@ local function word_under_cursor()
 end
 
 --- The table an alias stands for, read from `FROM x a` / `FROM x AS a` /
---- `JOIN x a` anywhere in `text`. Text-level, like the TUI's own alias
---- resolution -- and just as happy to be wrong about a pathological query,
+--- `JOIN x a` anywhere in `text`. Text-level, and happy to be wrong about a pathological query,
 --- since the worst outcome is a hover that lists every table with that column.
 local STOP = { on = true, where = true, join = true, inner = true, left = true, right = true, full = true,
   outer = true, cross = true, group = true, order = true, limit = true, having = true, union = true, using = true,
@@ -292,7 +290,7 @@ end
 
 --- In the results buffer, `gd` on a cell of a foreign-key column runs the
 --- `SELECT` for the row it points at. Works for a single-table query (the
---- same limit the TUI's row edit has: the driver must be able to say which
+--- same limit row editing has: the driver must be able to say which
 --- table the rows come from) and, since this only needs to name *this one
 --- column*'s table rather than a whole row's, also for a `JOIN` result
 --- when that column was explicitly qualified in the SELECT list

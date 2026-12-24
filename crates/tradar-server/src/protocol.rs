@@ -8,8 +8,7 @@ use tradar_query::{ColumnInfo, QueryResult, RowChange, RowEdit, SchemaInfo, Stat
 
 pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
-/// Anything a driver or the server itself reports as a failed call -- the
-/// message is the same text the TUI would have shown.
+/// Anything a driver or the server itself reports as a failed call.
 pub const APP_ERROR: i64 = -32000;
 
 /// `(major, minor)` of the JSON-RPC surface this build speaks, exposed via

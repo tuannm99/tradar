@@ -18,7 +18,7 @@ Cargo.toml                    [workspace], default-members = ["crates/tradar-ser
 crates/
   tradar-query/                — trait QueryDriver + kiểu kết quả/schema, tách statement, completion (CompletionSource), edit, CrudOp,
                                   with_connect_timeout, trait DriverOpener. Không UI, không phụ thuộc crate nào trong workspace
-  tradar-core/                 — storage (`connections.toml`, queries, snippets, session)
+  tradar-core/                 — storage (`connections.toml`)
   tradar-connector-{postgres,mysql,sqlite,mongo,elasticsearch,redis,cassandra,clickhouse}/
                                 — implement QueryDriver; `opener()` cho server
   tradar-connector-{kafka,rabbitmq,http,socket}/

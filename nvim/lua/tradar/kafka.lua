@@ -1,9 +1,8 @@
 -- Kafka tail over `tradar-server`'s push channel (`kafka.*` methods,
 -- `docs/backlog/push-channel-design-2026-10-14.md` / `kafka-tail-server-2026-10-15.md`):
 -- connect, list topics, tail one from latest or earliest into a scrolling
--- transcript buffer -- same "netcat-style, one scrolling panel" shape as the
--- TUI's own Kafka Topics mode and this plugin's Socket tail (not written
--- yet; Kafka was picked to go first, see the backlog entry). Not a
+-- transcript buffer -- same "netcat-style, one scrolling panel" shape as
+-- this plugin's Socket tail. Not a
 -- `QueryDriver`/SQL buffer: a tail has no statement to run, so this module
 -- (like `tradar.grpc`) owns its own small buffer helpers rather than
 -- reusing `init.lua`'s results buffer.
@@ -72,7 +71,7 @@ end
 local append = require('tradar.tail').append
 
 --- One `kafka.tail.message` line as transcript text -- `key: value`, an
---- empty key omitted, same shape the TUI's own Kafka Topics mode renders.
+--- empty key omitted.
 local function format_message(msg)
   if msg.error then return { '[error] ' .. msg.error } end
   local prefix = ('[p%d@%d]'):format(msg.partition, msg.offset)
@@ -256,8 +255,7 @@ local function open_tail(conn, topic, from)
 end
 
 --- `:TradarKafkaTail [connection] [topic]` -- prompts for whatever is
---- omitted (connection, topic, and always the from-offset, same as the TUI's
---- own `Enter`-vs-`b` choice for starting a tail).
+--- omitted (connection, topic, and always the from-offset).
 function M.tail(name, topic)
   with_connection(name, function(conn)
     local function go(t) pick_from(function(from) open_tail(conn, t, from) end) end

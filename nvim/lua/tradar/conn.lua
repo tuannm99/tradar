@@ -295,7 +295,7 @@ local function stop_spinner()
   vim.cmd.redrawstatus()
 end
 
---- Pings the connections in use every 15s (what the TUI's engine tick does)
+--- Pings the connections in use every 15s
 --- so a dropped connection shows as `✗` before a query runs into it.
 function M._start_poller()
   if state.poller then return end

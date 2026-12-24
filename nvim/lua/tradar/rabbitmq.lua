@@ -3,7 +3,7 @@
 -- peek messages non-destructively, publish. No push channel needed --
 -- unlike Kafka/Socket, the Management HTTP API has no streaming endpoint,
 -- so this is plain request/response, same shape as `tradar.grpc`. Not a
--- sidebar-based screen like the TUI's own `RabbitScreen`: browsing here
+-- sidebar-based screen: browsing here
 -- goes through `vim.ui.select` (pick a queue/exchange, see what's there),
 -- same idiom `tradar.grpc`/`tradar.kafka` already use for picking a
 -- resource that isn't a SQL-style result set.
@@ -91,7 +91,7 @@ end
 
 --- `:TradarRabbitmqPeek [connection] [queue]` -- picks a queue to peek if
 --- omitted; peeking is a one-shot snapshot (`ackmode=ack_requeue_true`
---- server-side, same as the TUI), not a live tail -- RabbitMQ over this
+--- server-side), not a live tail -- RabbitMQ over this
 --- server deliberately has no `*.tail.*` method, see the module doc comment.
 function M.peek(name, queue)
   with_connection(name, function(conn)
@@ -123,7 +123,7 @@ end
 
 --- `:TradarRabbitmqBindings [connection] [exchange]` -- picks an exchange
 --- to browse if omitted (the nameless default exchange is filtered out
---- server-side, same as the TUI -- nothing to browse bindings for there).
+--- server-side -- nothing to browse bindings for there).
 function M.bindings(name, exchange)
   with_connection(name, function(conn)
     local function go(ex)

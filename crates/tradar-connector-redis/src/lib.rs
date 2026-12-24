@@ -29,16 +29,6 @@ impl RedisDriver {
             connection: None,
         }
     }
-
-    /// `entry`'s browse type and the command that fetches its full value --
-    /// the one piece of logic `browse_entry` (runs it) and `browse_command`
-    /// (echoes it) both need, kept in one place so they can't drift apart.
-    fn browse_kind_and_command(&self, entry: &SchemaInfo) -> Option<(BrowseKind, String)> {
-        let kind = entry.kind.as_deref()?;
-        let browse_kind = BrowseKind::parse(kind)?;
-        let command = browse_kind.command(&entry.name);
-        Some((browse_kind, command))
-    }
 }
 
 mod cheatsheet;
@@ -222,37 +212,7 @@ impl QueryDriver for RedisDriver {
         })
     }
 
-    /// The browse sidebar's Enter action: run the command that shows
-    /// `entry`'s full value, shaped as a `Table` specific to its Redis
-    /// type -- see "Redis: key browser" in `docs/backlog/mockup-ui-2026-08-15.md`. Delegates to
-    /// `execute()` for the actual round trip (same RESP-to-JSON handling
-    /// console mode uses), then reshapes that into rows/columns.
-    async fn browse_entry(&self, entry: &SchemaInfo) -> anyhow::Result<QueryResult> {
-        let kind = entry.kind.as_deref().unwrap_or_default();
-        let (browse_kind, command) = self
-            .browse_kind_and_command(entry)
-            .ok_or_else(|| anyhow::anyhow!("no browse view for Redis type '{kind}'"))?;
-        let result = self.execute(&command).await?;
-        Ok(reshape_for_browse(browse_kind, result))
-    }
-
-    /// The full echo line for `entry`'s browse command -- `<target>>
-    /// <command>`, e.g. `127.0.0.1:6379> HGETALL user:1`. Formats the
-    /// target itself (stripping the `redis://` scheme) rather than handing
-    /// back a bare command for the caller to prefix: `tradar-query-
-    /// workbench` must stay generic across connectors, so it only ever
-    /// gets an opaque string to print verbatim, the same way
-    /// `format_pg_error` keeps all its Postgres-specific formatting inside
-    /// that connector.
-    fn browse_command(&self, entry: &SchemaInfo) -> Option<String> {
-        let (_, command) = self.browse_kind_and_command(entry)?;
-        let target = self.url.strip_prefix("redis://").unwrap_or(&self.url);
-        Some(format!("{target}> {command}"))
-    }
-
-    /// Reuses `BrowseKind` (see "Redis: key browser" in `docs/backlog/mockup-ui-2026-08-15.md`)
-    /// for the Read op -- the browse view's command already *is* "show me
-    /// this key's full value". Create/Update share a command per type
+    /// Create/Update share a command per type
     /// (Redis's own `SET`/`HSET`/... already overwrite rather than
     /// distinguishing "new" from "changed"); Delete is always `DEL`.
     /// `columns` is unused: Redis keys have no columns (`SchemaInfo::columns`

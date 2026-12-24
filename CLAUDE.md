@@ -10,7 +10,7 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 Cargo workspace; `cargo run`/`build`/`test` need no `-p` (`default-members = ["crates/tradar-server"]`, binary `tradar-server`). Crates under `crates/`:
 
-- `tradar-query` (`QueryDriver`, result/schema types, statement splitting, completion, edit helpers, `DriverOpener`; no UI, no workspace deps), `tradar-core` (storage: `connections.toml`, queries, snippets, session).
+- `tradar-query` (`QueryDriver`, result/schema types, statement splitting, completion, edit helpers, `DriverOpener`; no UI, no workspace deps), `tradar-core` (storage: `connections.toml`).
 - `tradar-connector-<name>` ×12: `postgres mysql sqlite mongo elasticsearch redis cassandra clickhouse` implement `QueryDriver` and export `opener()`; `kafka rabbitmq http socket` only hold small shared helpers (`tail`/`api`/`request`/`preview`) used by the server's own modules. gRPC lives only in `tradar-server`.
 - `tradar-server` (headless server).
 

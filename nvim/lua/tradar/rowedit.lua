@@ -18,8 +18,7 @@ local call = ctx.call
 --- Works out, once per result, whether its rows can be addressed: the one
 --- table they came from and the primary-key columns (which must be in the
 --- result). Until it answers -- or if it never can -- the grid stays
---- read-only with `r.edit_reason` saying why, the same rule as the TUI's
---- row edit: a statement that might hit several rows is not one to write
+--- read-only with `r.edit_reason` saying why: a statement that might hit several rows is not one to write
 --- on the user's behalf.
 --- Indices in `cols` of the key columns `keys` (case-insensitive), or nil if
 --- one is missing. Looked up at each write: the flattened columns of a

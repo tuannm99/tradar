@@ -4516,14 +4516,6 @@ dependencies = [
 [[package]]
 name = "tradar-connector-http"
 version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "reqwest",
- "serde_json",
- "testcontainers",
- "tokio",
-]
 
 [[package]]
 name = "tradar-connector-kafka"
@@ -4575,13 +4567,10 @@ name = "tradar-connector-rabbitmq"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "async-trait",
  "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",
- "testcontainers",
- "tokio",
 ]
 
 [[package]]
@@ -4600,11 +4589,6 @@ dependencies = [
 [[package]]
 name = "tradar-connector-socket"
 version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "tokio",
-]
 
 [[package]]
 name = "tradar-connector-sqlite"
@@ -4625,7 +4609,6 @@ name = "tradar-core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64",
  "directories",
  "serde",
  "tempfile",

@@ -5,9 +5,8 @@
 //! must depend only on this crate, never on a specific driver -- that's what
 //! keeps drivers isolated and pluggable.
 //!
-//! No UI and no other workspace crate: `tradar-server` and the (deprecated)
-//! TUI both build on it, and a connector built for the server only needs
-//! this crate.
+//! No UI and no other workspace crate: `tradar-server` builds on it, and a
+//! connector only needs this crate.
 
 use async_trait::async_trait;
 
@@ -32,7 +31,7 @@ pub use sql_split::*;
 pub use types::*;
 
 /// Which CRUD statement to generate a snippet for -- see
-/// `QueryDriver::snippet`. (`tradar_core::action` re-exports it for the TUI.)
+/// `QueryDriver::snippet`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CrudOp {
     Create,
@@ -200,14 +199,6 @@ pub trait QueryDriver: Send + Sync {
         &[]
     }
 
-    /// Render `query` as a shell command that reproduces it against this
-    /// driver's backend, if the driver supports export at all (currently
-    /// only Elasticsearch, via `curl`). `None` means "not supported" rather
-    /// than an error -- most drivers just don't implement this.
-    fn export_curl(&self, _query: &str) -> Option<String> {
-        None
-    }
-
     /// This driver's statement for a row edit made in the results grid.
     /// `None` -- the default -- leaves the grid read-only, which is right
     /// for a backend whose results aren't rows of anything addressable
@@ -235,18 +226,6 @@ pub trait QueryDriver: Send + Sync {
     /// SQLite/Cassandra could add one later without anything here changing.
     fn table_ddl(&self, _op: &TableDesignerOp) -> Option<String> {
         None
-    }
-
-    /// Whether the migrations panel (`F1`) can run against this connection
-    /// -- `false` by default, since the panel's own BEGIN/COMMIT/tracking-
-    /// table SQL is plain ANSI SQL with nothing dialect-specific to build
-    /// (unlike `table_ddl`), there's nothing for a driver to *implement*
-    /// here; this is purely an opt-in flag. Postgres is the only override
-    /// so far (`docs/backlog/migrations.md`) -- the same "which drivers are
-    /// taught yet" gate `table_ddl`'s doc comment describes, just boolean
-    /// rather than `Option<String>` since there's no statement to build.
-    fn supports_migrations(&self) -> bool {
-        false
     }
 
     /// The table a result came from, for `edit_sql` to aim at -- `None`
@@ -296,8 +275,7 @@ pub trait QueryDriver: Send + Sync {
 
     /// Best-effort real cancel of whatever this driver has running right
     /// now, DB-side -- not just abandoning the caller's own wait on it,
-    /// which every caller (TUI's `QueryEngine::cancel`, the server's
-    /// `cancel` RPC) already does by aborting/dropping the future around
+    /// which the server's `cancel` RPC already does by aborting/dropping the future around
     /// `execute`. `Ok(())`, including this default no-op, never means
     /// "confirmed stopped": the statement may finish naturally before the
     /// cancel reaches it, or this driver may not have been taught a real
@@ -321,28 +299,6 @@ pub trait QueryDriver: Send + Sync {
     /// only ones `transaction_control` means anything for, override it.
     fn in_transaction(&self) -> bool {
         false
-    }
-
-    /// Fetches and shapes one `SchemaInfo` entry's full value for a browse
-    /// sidebar's specialized per-type view (currently only Redis, keyed off
-    /// `SchemaInfo::kind`) -- e.g. a hash's fields/values as a `Table`
-    /// rather than a raw command reply. `Err` by default: only a driver
-    /// with a browse UI overrides this, and the screen shows the error the
-    /// same way a failed query shows one.
-    async fn browse_entry(&self, _entry: &SchemaInfo) -> anyhow::Result<QueryResult> {
-        anyhow::bail!("this connector has no browse view")
-    }
-
-    /// The full line to echo for what `browse_entry` will run against
-    /// `entry` -- e.g. `127.0.0.1:6379> HGETALL user:1` -- so browsing
-    /// doesn't feel like a black box next to the console mode that shows
-    /// exactly what you type. Already formatted (target and command
-    /// together): the caller only ever displays it verbatim, never parses
-    /// it, so a driver-specific detail like Redis's `redis://` scheme
-    /// never has to leak into shared code. `None` by default, same as
-    /// `browse_entry` itself.
-    fn browse_command(&self, _entry: &SchemaInfo) -> Option<String> {
-        None
     }
 
     /// A skeleton statement for `op` against `entry`, in this driver's own
