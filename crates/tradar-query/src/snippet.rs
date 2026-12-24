@@ -50,7 +50,17 @@ pub fn pick_columns<'a>(
 /// column list, since "no columns picked" and "show me the whole row" are
 /// the same request for a read.
 pub fn build_crud_snippet(entry: &SchemaInfo, op: CrudOp, columns: &[String]) -> String {
-    let table = quote_identifier(&entry.name);
+    build_crud_snippet_with(entry, op, columns, quote_identifier)
+}
+
+/// `build_crud_snippet` with another way to quote identifiers.
+pub fn build_crud_snippet_with(
+    entry: &SchemaInfo,
+    op: CrudOp,
+    columns: &[String],
+    quote: fn(&str) -> String,
+) -> String {
+    let table = quote(&entry.name);
     let all_columns: Vec<&str> = entry.columns.iter().map(|c| c.name.as_str()).collect();
     let primary_key: Vec<&str> = entry
         .columns
@@ -64,7 +74,7 @@ pub fn build_crud_snippet(entry: &SchemaInfo, op: CrudOp, columns: &[String]) ->
             "<condition>".to_string()
         } else {
             keys.iter()
-                .map(|c| format!("{} = <{c}>", quote_identifier(c)))
+                .map(|c| format!("{} = <{c}>", quote(c)))
                 .collect::<Vec<_>>()
                 .join(" AND ")
         }
@@ -97,7 +107,7 @@ pub fn build_crud_snippet(entry: &SchemaInfo, op: CrudOp, columns: &[String]) ->
             } else {
                 let list = picked
                     .iter()
-                    .map(|c| quote_identifier(c))
+                    .map(|c| quote(c))
                     .collect::<Vec<_>>()
                     .join(", ");
                 format!("SELECT {list} FROM {table} LIMIT 100;")
@@ -108,12 +118,7 @@ pub fn build_crud_snippet(entry: &SchemaInfo, op: CrudOp, columns: &[String]) ->
                 format!("INSERT INTO {table} (<column>) VALUES (<value>);")
             } else {
                 let insert_columns = pick_columns(columns, &all_columns, &all_columns);
-                let names = bulleted(
-                    &insert_columns
-                        .iter()
-                        .map(|c| quote_identifier(c))
-                        .collect::<Vec<_>>(),
-                );
+                let names = bulleted(&insert_columns.iter().map(|c| quote(c)).collect::<Vec<_>>());
                 let placeholders = bulleted(
                     &insert_columns
                         .iter()
@@ -141,7 +146,7 @@ pub fn build_crud_snippet(entry: &SchemaInfo, op: CrudOp, columns: &[String]) ->
                 bulleted(
                     &set_columns
                         .iter()
-                        .map(|c| format!("{} = <{c}>", quote_identifier(c)))
+                        .map(|c| format!("{} = <{c}>", quote(c)))
                         .collect::<Vec<_>>(),
                 )
             };

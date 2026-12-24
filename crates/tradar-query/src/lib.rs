@@ -279,7 +279,7 @@ pub trait QueryDriver: Send + Sync {
     /// `execute`. `Ok(())`, including this default no-op, never means
     /// "confirmed stopped": the statement may finish naturally before the
     /// cancel reaches it, or this driver may not have been taught a real
-    /// mid-flight cancel at all -- every driver but Postgres/SQLite keeps
+    /// mid-flight cancel at all -- every driver but Postgres/MySQL/SQLite keeps
     /// this default, same behavior as before this existed. Scoped to
     /// "whatever is running on this driver instance right now" rather
     /// than one specific `execute` call -- correct for how every actual

@@ -43,6 +43,10 @@ jobs:
       # a throwaway cluster with them (Docker otherwise).
       - name: make test-nvim-postgres
         run: make test-nvim-postgres
+      # In a container: the runner's own mysqld is confined by AppArmor to
+      # its packaged data directory.
+      - name: make test-nvim-mysql
+        run: make test-nvim-mysql
 
   docker:
     # The connectors' integration tests against a real backend

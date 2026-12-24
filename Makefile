@@ -1,7 +1,7 @@
 DOCKER_SERVICES := postgres mysql redis mongo elasticsearch5 elasticsearch7 elasticsearch8 clickhouse cassandra rabbitmq kafka
 
 .PHONY: help build build-slim run fmt fmt-check clippy check \
-	test test-unit test-docker test-nvim test-nvim-postgres \
+	test test-unit test-docker test-nvim test-nvim-postgres test-nvim-mysql \
 	test-core test-sqlite test-socket test-kafka-server test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse \
 	up down ps
 
@@ -41,6 +41,10 @@ test-nvim: ## Neovim plugin tests (nvim/tests/*_spec.lua, headless, SQLite only;
 test-nvim-postgres: ## Neovim plugin specs that need a real Postgres (starts a throwaway one: local binaries, else Docker)
 	$(CARGO) build -p tradar-server
 	nvim/tests/postgres.sh
+
+test-nvim-mysql: ## Neovim plugin specs that need a real MySQL (starts a throwaway one: Docker, else the local mysqld)
+	$(CARGO) build -p tradar-server
+	nvim/tests/mysql.sh
 
 test: ## Run every test in the workspace (needs Docker for postgres/redis/mongo/elasticsearch)
 	$(CARGO) test --workspace

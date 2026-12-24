@@ -127,7 +127,7 @@ Plugin hỏi xác nhận (đáp án mặc định là `Cancel`, nên `<CR>` ph�
 
 ## Huỷ query
 
-`rx` huỷ phía client ngay; với **PostgreSQL và SQLite** còn huỷ thật phía database. Các database khác chỉ bỏ phần chờ (câu lệnh có thể vẫn chạy nốt ở phía server).
+`rx` huỷ phía client ngay; với **PostgreSQL, MySQL và SQLite** còn huỷ thật phía database. Các database khác chỉ bỏ phần chờ (câu lệnh có thể vẫn chạy nốt ở phía server).
 
 ## Lưu và mở query
 

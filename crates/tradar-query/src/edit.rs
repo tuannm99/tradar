@@ -34,7 +34,18 @@ pub enum RowChange {
 /// single exception is the literal `NULL`, which is written unquoted
 /// because that is exactly how the grid renders a null.
 pub fn build_sql_edit(edit: &RowEdit) -> String {
-    let table = quote_identifier(&edit.table);
+    build_sql_edit_with(edit, quote_identifier, &|_, value| sql_literal(value))
+}
+
+/// `build_sql_edit` in another dialect: `quote` writes an identifier (dotted
+/// names included), `literal(column, value)` the value for that column --
+/// `NULL` included.
+pub fn build_sql_edit_with(
+    edit: &RowEdit,
+    quote: fn(&str) -> String,
+    literal: &dyn Fn(&str, &str) -> String,
+) -> String {
+    let table = quote(&edit.table);
     let where_clause = edit
         .key
         .iter()
@@ -43,9 +54,9 @@ pub fn build_sql_edit(edit: &RowEdit) -> String {
                 // `= NULL` is never true; a key column can't be null
                 // anyway, so this only shows up if the grid is lying about
                 // which columns are the key.
-                format!("{} IS NULL", quote_identifier(column))
+                format!("{} IS NULL", quote(column))
             } else {
-                format!("{} = {}", quote_identifier(column), sql_literal(value))
+                format!("{} = {}", quote(column), literal(column, value))
             }
         })
         .collect::<Vec<_>>()
@@ -54,18 +65,14 @@ pub fn build_sql_edit(edit: &RowEdit) -> String {
     match &edit.change {
         RowChange::SetValue { column, value } => format!(
             "UPDATE {table} SET {} = {} WHERE {where_clause}",
-            quote_identifier(column),
-            sql_literal(value)
+            quote(column),
+            literal(column, value)
         ),
         RowChange::SetValues(pairs) => format!(
             "UPDATE {table} SET {} WHERE {where_clause}",
             pairs
                 .iter()
-                .map(|(column, value)| format!(
-                    "{} = {}",
-                    quote_identifier(column),
-                    sql_literal(value)
-                ))
+                .map(|(column, value)| format!("{} = {}", quote(column), literal(column, value)))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
@@ -77,19 +84,31 @@ pub fn build_sql_edit(edit: &RowEdit) -> String {
 /// column takes its default); same literal rules as `build_sql_edit` --
 /// everything a string literal except the unquoted `NULL`.
 pub fn build_sql_insert(table: &str, values: &[(String, String)]) -> String {
+    build_sql_insert_with(table, values, quote_identifier, &|_, value| {
+        sql_literal(value)
+    })
+}
+
+/// `build_sql_insert` in another dialect, see `build_sql_edit_with`.
+pub fn build_sql_insert_with(
+    table: &str,
+    values: &[(String, String)],
+    quote: fn(&str) -> String,
+    literal: &dyn Fn(&str, &str) -> String,
+) -> String {
     let columns = values
         .iter()
-        .map(|(column, _)| quote_identifier(column))
+        .map(|(column, _)| quote(column))
         .collect::<Vec<_>>()
         .join(", ");
     let literals = values
         .iter()
-        .map(|(_, value)| sql_literal(value))
+        .map(|(column, value)| literal(column, value))
         .collect::<Vec<_>>()
         .join(", ");
     format!(
         "INSERT INTO {} ({columns}) VALUES ({literals})",
-        quote_identifier(table)
+        quote(table)
     )
 }
 
@@ -217,6 +236,15 @@ pub fn build_table_ddl(op: &TableDesignerOp) -> String {
 pub fn quote_identifier(name: &str) -> String {
     name.split('.')
         .map(|part| format!("\"{}\"", part.replace('"', "\"\"")))
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// The MySQL spelling of `quote_identifier`: backticks. A double-quoted name
+/// is a *string* there unless the server runs with `ANSI_QUOTES`.
+pub fn quote_identifier_backtick(name: &str) -> String {
+    name.split('.')
+        .map(|part| format!("`{}`", part.replace('`', "``")))
         .collect::<Vec<_>>()
         .join(".")
 }
