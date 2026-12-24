@@ -6,12 +6,15 @@
 //! support identically -- no server-specific branching needed anywhere in
 //! this file.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use sqlx::mysql::{MySqlPoolOptions, MySqlRow};
-use sqlx::{Column, Executor, MySql, MySqlPool, Row, Transaction, TypeInfo, ValueRef};
+use sqlx::{
+    Column, Executor, MySql, MySqlConnection, MySqlPool, Row, Transaction, TypeInfo, ValueRef,
+};
 use tokio::sync::Mutex;
 
 use tradar_query::CONNECT_TIMEOUT;
@@ -31,6 +34,45 @@ struct MySqlDriver {
     /// would mean either blocking the draw or making the call async for
     /// every other driver's sake.
     in_transaction: AtomicBool,
+    /// The server's connection id of the running `execute`, with a token
+    /// unique to that call -- what `KILL QUERY` aims at. Same mechanism as
+    /// `tradar-connector-postgres`'s `current`.
+    current: std::sync::Mutex<Option<(u64, u64)>>,
+    next_token: AtomicU64,
+    /// The database the connection is in (`None`: the target names none).
+    database: Option<String>,
+    /// `data_type` of every column, from the last `list_schema`: how a value
+    /// must be written depends on it, see `literal`.
+    column_types: std::sync::Mutex<ColumnTypes>,
+}
+
+/// (database, table) -> column (lower case) -> `data_type`.
+type ColumnTypes = HashMap<(String, String), HashMap<String, String>>;
+
+/// `value`, as the grid shows it, as a MySQL literal for a column of
+/// `data_type`. The grid's own spellings (see `stringify_column`) have to be
+/// undone where MySQL would not read them back from a string: `true` in a
+/// `TINYINT(1)`, `0x...` in a binary column, a number in a `BIT`.
+fn literal(data_type: Option<&str>, value: &str) -> String {
+    if value == "NULL" {
+        return "NULL".to_string();
+    }
+    let is_hex = value.strip_prefix("0x").is_some_and(|h| {
+        !h.is_empty() && h.len() % 2 == 0 && h.chars().all(|c| c.is_ascii_hexdigit())
+    });
+    let plain = match data_type.unwrap_or_default() {
+        "tinyint" => value.eq_ignore_ascii_case("true") || value.eq_ignore_ascii_case("false"),
+        "bit" => !value.is_empty() && value.chars().all(|c| c.is_ascii_digit()),
+        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" | "geometry"
+        | "point" | "linestring" | "polygon" | "multipoint" | "multilinestring"
+        | "multipolygon" | "geomcollection" | "geometrycollection" => is_hex,
+        _ => false,
+    };
+    if plain {
+        return value.to_string();
+    }
+    // A backslash escapes inside a MySQL string.
+    format!("'{}'", value.replace('\\', "\\\\").replace('\'', "''"))
 }
 
 impl MySqlDriver {
@@ -40,7 +82,51 @@ impl MySqlDriver {
             pool: None,
             transaction: Mutex::new(None),
             in_transaction: AtomicBool::new(false),
+            current: std::sync::Mutex::new(None),
+            next_token: AtomicU64::new(0),
+            database: None,
+            column_types: std::sync::Mutex::new(ColumnTypes::new()),
         }
+    }
+
+    /// `literal` for the columns of `table` (as `edit_source` names it).
+    fn literal_for(&self, table: &str) -> impl Fn(&str, &str) -> String + use<> {
+        let key = match table.rsplit_once('.') {
+            Some((database, table)) => (database.to_string(), table.to_string()),
+            None => (self.database.clone().unwrap_or_default(), table.to_string()),
+        };
+        let types = self
+            .column_types
+            .lock()
+            .unwrap()
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        move |column, value| literal(types.get(&column.to_lowercase()).map(String::as_str), value)
+    }
+
+    /// Runs `query` on `conn`, with `self.current` naming that connection
+    /// meanwhile. Failing to learn the id only means this call cannot be
+    /// killed.
+    async fn run_tracked(
+        &self,
+        conn: &mut MySqlConnection,
+        query: &str,
+    ) -> anyhow::Result<QueryResult> {
+        let token = self.next_token.fetch_add(1, Ordering::Relaxed);
+        if let Ok(id) = sqlx::query_scalar::<_, u64>("SELECT CONNECTION_ID()")
+            .fetch_one(&mut *conn)
+            .await
+        {
+            *self.current.lock().unwrap() = Some((token, id));
+        }
+        let result = run(&mut *conn, query).await;
+        let result = with_empty_columns(conn, query, result).await;
+        let mut current = self.current.lock().unwrap();
+        if matches!(*current, Some((t, _)) if t == token) {
+            *current = None;
+        }
+        result
     }
 
     /// Handles a `BEGIN`/`COMMIT`/`ROLLBACK` statement by driving the held
@@ -192,7 +278,7 @@ where
 /// Ask the database to describe the statement (prepare, don't run) instead.
 /// Best effort: any failure just leaves the empty result as it was.
 async fn with_empty_columns(
-    pool: &sqlx::Pool<MySql>,
+    conn: &mut MySqlConnection,
     query: &str,
     result: anyhow::Result<QueryResult>,
 ) -> anyhow::Result<QueryResult> {
@@ -202,7 +288,7 @@ async fn with_empty_columns(
             rows,
             truncated,
         }) if columns.is_empty() && rows.is_empty() => {
-            let columns = match pool.describe(query).await {
+            let columns = match conn.describe(query).await {
                 Ok(described) => described
                     .columns()
                     .iter()
@@ -234,6 +320,10 @@ impl QueryDriver for MySqlDriver {
                 .connect(&self.connection_string)
                 .await?,
         );
+        let pool = self.pool.as_ref().expect("just connected");
+        self.database = sqlx::query_scalar("SELECT CAST(DATABASE() AS CHAR)")
+            .fetch_one(pool)
+            .await?;
         Ok(())
     }
 
@@ -250,15 +340,36 @@ impl QueryDriver for MySqlDriver {
     }
 
     fn edit_sql(&self, edit: &query_driver::RowEdit) -> Option<String> {
-        Some(query_driver::build_sql_edit(edit))
+        Some(query_driver::build_sql_edit_with(
+            edit,
+            query_driver::quote_identifier_backtick,
+            &self.literal_for(&edit.table),
+        ))
     }
 
     fn insert_sql(&self, table: &str, values: &[(String, String)]) -> Option<String> {
-        Some(query_driver::build_sql_insert(table, values))
+        Some(query_driver::build_sql_insert_with(
+            table,
+            values,
+            query_driver::quote_identifier_backtick,
+            &self.literal_for(table),
+        ))
     }
 
+    /// A bare name is a table of the connected database; it is only spelled
+    /// out when another database has a table of that name too.
     fn edit_source(&self, query: &str) -> Option<String> {
-        query_driver::single_table_source(query)
+        let table = query_driver::single_table_source(query)?;
+        let Some(database) = self.database.as_ref().filter(|_| !table.contains('.')) else {
+            return Some(table);
+        };
+        let types = self.column_types.lock().unwrap();
+        let shared = types.keys().any(|(d, t)| d != database && *t == table);
+        Some(if shared {
+            format!("{database}.{table}")
+        } else {
+            table
+        })
     }
 
     fn column_sources(&self, query: &str, columns: &[String]) -> Option<Vec<Option<String>>> {
@@ -271,7 +382,20 @@ impl QueryDriver for MySqlDriver {
         op: tradar_query::CrudOp,
         columns: &[String],
     ) -> Option<String> {
-        Some(query_driver::build_crud_snippet(entry, op, columns))
+        // A table of another database is only found by its full name.
+        let mut entry = entry.clone();
+        if let Some(schema) = entry.schema.as_deref()
+            && self.database.as_deref() != Some(schema)
+            && !entry.name.contains('.')
+        {
+            entry.name = format!("{schema}.{}", entry.name);
+        }
+        Some(query_driver::build_crud_snippet_with(
+            &entry,
+            op,
+            columns,
+            query_driver::quote_identifier_backtick,
+        ))
     }
 
     async fn ping(&self) -> anyhow::Result<()> {
@@ -313,10 +437,13 @@ impl QueryDriver for MySqlDriver {
         // no `table_constraints`/`constraint_column_usage` join needed:
         // `referenced_table_name IS NOT NULL` is exactly what distinguishes
         // a foreign-key entry from the primary/unique-key entries this same
-        // view also lists.
+        // view also lists. A table of another database keeps that database's
+        // name: its bare name would find a different table, or none.
         let fk_rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
             "SELECT CAST(table_schema AS CHAR), CAST(table_name AS CHAR), \
-                    CAST(column_name AS CHAR), CAST(referenced_table_name AS CHAR), \
+                    CAST(column_name AS CHAR), \
+                    CAST(IF(referenced_table_schema <=> DATABASE(), referenced_table_name, \
+                            CONCAT(referenced_table_schema, '.', referenced_table_name)) AS CHAR), \
                     CAST(referenced_column_name AS CHAR) \
              FROM information_schema.key_column_usage \
              WHERE referenced_table_name IS NOT NULL",
@@ -336,6 +463,15 @@ impl QueryDriver for MySqlDriver {
                 },
             );
         }
+
+        let mut types = ColumnTypes::new();
+        for (table_schema, table, _, column, type_name, _) in &rows {
+            types
+                .entry((table_schema.clone(), table.clone()))
+                .or_default()
+                .insert(column.to_lowercase(), type_name.to_lowercase());
+        }
+        *self.column_types.lock().unwrap() = types;
 
         let mut schema: Vec<SchemaInfo> = Vec::new();
         for (table_schema, table, table_type, column, type_name, column_key) in rows {
@@ -414,12 +550,24 @@ impl QueryDriver for MySqlDriver {
         // same as before transactions existed.
         let mut guard = self.transaction.lock().await;
         if let Some(tx) = guard.as_mut() {
-            return run(&mut **tx, query).await;
+            return self.run_tracked(tx, query).await;
         }
         drop(guard);
         let pool = self.pool.as_ref().expect("connect() must be called first");
-        let result = run(pool, query).await;
-        with_empty_columns(pool, query, result).await
+        let mut conn = pool.acquire().await?;
+        self.run_tracked(&mut conn, query).await
+    }
+
+    async fn cancel_query(&self) -> anyhow::Result<()> {
+        let Some((_, id)) = *self.current.lock().unwrap() else {
+            return Ok(());
+        };
+        let pool = self.pool.as_ref().expect("connect() must be called first");
+        // Not preparable, hence `raw_sql`; `id` is a number.
+        sqlx::raw_sql(&format!("KILL QUERY {id}"))
+            .execute(pool)
+            .await?;
+        Ok(())
     }
 
     fn in_transaction(&self) -> bool {
@@ -438,7 +586,7 @@ impl QueryDriver for MySqlDriver {
 /// `YEAR` and geometry types.
 ///
 /// Presentation over the raw text: a real SQL null is `NULL`; `BOOLEAN`
-/// (`TINYINT(1)`) reads `true`/`false`; bytes that are not valid UTF-8
+/// (`TINYINT(1)`) reads `true`/`false`; a `BIT` is its number; bytes that are not valid UTF-8
 /// (a `BLOB`, a `BINARY`) show as `0x<hex>` instead of mangled text.
 fn stringify_column(row: &MySqlRow, index: usize) -> String {
     let raw = row.try_get_raw(index).expect("valid column index");
@@ -451,6 +599,11 @@ fn stringify_column(row: &MySqlRow, index: usize) -> String {
     let Ok(bytes) = row.try_get_unchecked::<&[u8], _>(index) else {
         return "NULL".to_string();
     };
+    if raw.type_info().name() == "BIT" && bytes.len() <= 8 {
+        // Big-endian bytes even in the text protocol.
+        let number = bytes.iter().fold(0u64, |n, b| (n << 8) | u64::from(*b));
+        return number.to_string();
+    }
     let Ok(text) = std::str::from_utf8(bytes) else {
         let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
         return format!("0x{hex}");

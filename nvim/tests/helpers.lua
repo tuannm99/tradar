@@ -54,6 +54,16 @@ function H.psql(script)
   return vim.trim(res)
 end
 
+--- Same against the real MySQL of nvim/tests/mysql.sh, through `mysql`.
+function H.mysql(script)
+  local user, password, host, port = os.getenv('TRADAR_TEST_MYSQL'):match('^mysql://([^:@/]+):?([^@]*)@([^:/]+):(%d+)')
+  local res = vim.fn.system({ 'mysql', '--no-defaults', '-h', host, '-P', port, '-u', user, '--password=' .. password,
+    '--default-character-set=utf8mb4', '-N', '-B', '-r' }, script)
+  assert(vim.v.shell_error == 0, res)
+  res = res:gsub('mysql: %[Warning%][^\n]*\n', ''):gsub('\t', '|')
+  return vim.trim(res)
+end
+
 --- Adds a saved connection; call before `H.setup`.
 function H.add_connection(name, driver, target)
   local f = assert(io.open(os.getenv('XDG_CONFIG_HOME') .. '/tradar/connections.toml', 'a'))

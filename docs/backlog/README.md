@@ -130,3 +130,4 @@ Nhóm theo chủ đề, trong mỗi nhóm theo thứ tự thời gian. Mục m�
 - [`remove-tui-2026-12-23.md`](remove-tui-2026-12-23.md) — gỡ hẳn TUI (`tradar-app`, `tradar-query-workbench`, `tradar-connector-spi`, feature `tui`).
 - [`grpc-real-server-2026-12-23.md`](grpc-real-server-2026-12-23.md) — spec workbench gRPC chạy trên server gRPC thật; sửa deadline báo `CANCELLED`.
 - [`postgres-real-grid-2026-12-24.md`](postgres-real-grid-2026-12-24.md) — spec lưới kết quả trên Postgres thật; sửa xác định bảng/khoá (quote, alias, trùng tên schema), FK, `rA`.
+- [`mysql-real-grid-2026-12-24.md`](mysql-real-grid-2026-12-24.md) — spec lưới kết quả trên MySQL thật; sửa dòng dùng backtick, giá trị theo kiểu cột, `rA` với boolean, `KILL QUERY`.

@@ -17,7 +17,7 @@ H.check('contains, escaped, with ESCAPE', (sv.build(base, cols, 'name ~ 50%_', n
 H.check('Postgres: ILIKE (as the grid is case-insensitive)', (sv.build(base, cols, 'name ~ an', nil, 'postgres')):find([[CAST("name" AS text) ILIKE '%an%']], 1, true))
 H.check('MySQL: backticks, backslash doubled', (sv.build(base, cols, [[name = a\b]], nil, 'mysql')):find([[`name` = 'a\\b']], 1, true))
 H.check('ClickHouse: backslash escape in LIKE', (sv.build(base, cols, 'name ~ a_b', nil, 'clickhouse')):find([[`name` LIKE '%a\\_b%']], 1, true))
-H.check('a sort alone', sv.build(base, cols, nil, { col = 2 }, 'sqlite'):find('ORDER BY "name"\n?$') ~= nil and not sv.build(base, cols, nil, { col = 2 }, 'sqlite'):find('WHERE', 1, true))
+H.check('a sort alone', sv.build(base, cols, nil, { col = 2 }, 'sqlite'):find('ORDER BY "name" IS NULL, "name"\n?$') ~= nil and not sv.build(base, cols, nil, { col = 2 }, 'sqlite'):find('WHERE', 1, true))
 H.check('a comment on the last line cannot swallow the wrapper', sv.build('select 1 -- hi', cols, 'id = 1', nil, 'sqlite'):find('-- hi\n)', 1, true) ~= nil)
 local none, why = sv.build(base, cols, 'just text', nil, 'sqlite')
 H.check('plain text is not a column filter', none == nil and why:find('column = value', 1, true) ~= nil, tostring(why))

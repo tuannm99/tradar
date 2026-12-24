@@ -57,6 +57,12 @@ function M.build(base, columns, filter, sort, driver)
       where = ('%s %s %s%s'):format(col, driver == 'postgres' and 'ILIKE' or 'LIKE', pattern, escape)
     elseif cond.value == 'NULL' and (cond.op == '=' or cond.op == '!=') then
       where = col .. (cond.op == '=' and ' IS NULL' or ' IS NOT NULL')
+    elseif driver == 'mysql' and (cond.op == '=' or cond.op == '!=')
+      and (cond.value:lower() == 'true' or cond.value:lower() == 'false') then
+      -- A MySQL boolean is a number, and `1 = 'true'` is false there.
+      local yes = cond.value:lower() == 'true'
+      where = ("CAST(%s AS CHAR) %s ('%s', '%s')"):format(col, cond.op == '=' and 'IN' or 'NOT IN', cond.value:lower(), yes and '1' or '0')
+      if cond.op == '!=' then where = ('(%s OR %s IS NULL)'):format(where, col) end
     elseif cond.op == '!=' then
       -- As on the grid, a null is different from any value.
       where = ('(%s <> %s OR %s IS NULL)'):format(col, literal(cond.value, driver), col)
@@ -67,8 +73,10 @@ function M.build(base, columns, filter, sort, driver)
   local order
   if sort and columns[sort.col] then
     order = ident(columns[sort.col], driver) .. (sort.desc and ' DESC' or '')
-    -- Nulls last either way, as on the grid (Postgres puts them first in DESC).
+    -- Nulls last either way, as on the grid: Postgres puts them first in
+    -- DESC, MySQL and SQLite in ASC.
     if driver == 'postgres' and sort.desc then order = order .. ' NULLS LAST' end
+    if (driver == 'mysql' or driver == 'sqlite') and not sort.desc then order = order .. ' IS NULL, ' .. order end
   end
   local inner = base:gsub('[%s;]+$', '')
   local sql = 'SELECT * FROM (\n' .. inner .. '\n) AS tradar_q'
