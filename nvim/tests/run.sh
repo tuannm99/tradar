@@ -4,7 +4,8 @@
 # "local"). Usage: nvim/tests/run.sh [name-filter]
 # Optional plugins (telescope) are cloned into .deps/ first (deps.sh).
 # TRADAR_SERVER (default target/debug/tradar-server) and NVIM override the
-# binaries. A spec may ask for server env with a `-- env: K=V ...` line.
+# binaries. A spec may ask for server env with a `-- env: K=V ...` line; one
+# marked `-- needs: postgres` is skipped unless run through postgres.sh.
 set -u
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SERVER=${TRADAR_SERVER:-$ROOT/target/debug/tradar-server}
@@ -21,6 +22,10 @@ specs=0 failed=0
 for spec in "$ROOT"/nvim/tests/*_spec.lua; do
   name=$(basename "$spec" .lua)
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then continue; fi
+  if grep -q '^-- needs: postgres' "$spec" && [ -z "${TRADAR_TEST_POSTGRES:-}" ]; then
+    echo "$name: skipped (needs Postgres: nvim/tests/postgres.sh)"
+    continue
+  fi
   specs=$((specs + 1))
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/tradar-test.XXXXXX")
   mkdir -p "$tmp/config/tradar"

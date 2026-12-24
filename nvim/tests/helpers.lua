@@ -46,6 +46,21 @@ print(json.dumps([['NULL' if v is None else str(v) for v in r] for r in rows]))
   return vim.json.decode(res)
 end
 
+--- Same against the real Postgres of nvim/tests/postgres.sh, through `psql`.
+function H.psql(script)
+  local res = vim.fn.system({ 'psql', '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-P', 'null=NULL', '-A', '-t', '-F', '|',
+    os.getenv('TRADAR_TEST_POSTGRES'), '-c', script })
+  assert(vim.v.shell_error == 0, res)
+  return vim.trim(res)
+end
+
+--- Adds a saved connection; call before `H.setup`.
+function H.add_connection(name, driver, target)
+  local f = assert(io.open(os.getenv('XDG_CONFIG_HOME') .. '/tradar/connections.toml', 'a'))
+  f:write(('\n[[connections]]\nname = "%s"\ndriver = "%s"\ntarget = "%s"\n'):format(name, driver, target))
+  f:close()
+end
+
 --- Puts telescope.nvim (and plenary) on the runtimepath, from the copies
 --- `deps.sh` cloned. Returns whether telescope loads.
 function H.telescope()

@@ -14,7 +14,7 @@ H.check('wraps the query, filter and sort', sql == 'SELECT * FROM (\nselect id, 
 H.check('= and != ', (sv.build(base, cols, "name = 'ann'", nil, 'sqlite')):find([[WHERE "name" = 'ann']], 1, true) and (sv.build(base, cols, 'name != ann', nil, 'sqlite')):find([["name" <> 'ann']], 1, true))
 H.check('a quote in the value is doubled', (sv.build(base, cols, "name = O'Brien", nil, 'sqlite')):find([['O''Brien']], 1, true))
 H.check('contains, escaped, with ESCAPE', (sv.build(base, cols, 'name ~ 50%_', nil, 'sqlite')):find([["name" LIKE '%50!%!_%' ESCAPE '!']], 1, true))
-H.check('Postgres: ILIKE (as the grid is case-insensitive)', (sv.build(base, cols, 'name ~ an', nil, 'postgres')):find([["name" ILIKE '%an%']], 1, true))
+H.check('Postgres: ILIKE (as the grid is case-insensitive)', (sv.build(base, cols, 'name ~ an', nil, 'postgres')):find([[CAST("name" AS text) ILIKE '%an%']], 1, true))
 H.check('MySQL: backticks, backslash doubled', (sv.build(base, cols, [[name = a\b]], nil, 'mysql')):find([[`name` = 'a\\b']], 1, true))
 H.check('ClickHouse: backslash escape in LIKE', (sv.build(base, cols, 'name ~ a_b', nil, 'clickhouse')):find([[`name` LIKE '%a\\_b%']], 1, true))
 H.check('a sort alone', sv.build(base, cols, nil, { col = 2 }, 'sqlite'):find('ORDER BY "name"\n?$') ~= nil and not sv.build(base, cols, nil, { col = 2 }, 'sqlite'):find('WHERE', 1, true))

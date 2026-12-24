@@ -29,7 +29,8 @@ Connectors are gated by Cargo features of `tradar-server` named after the connec
 ## Commands
 
 - `cargo build` / `cargo run` / `cargo test [name]` / `cargo clippy --all-targets --workspace -- -D warnings` / `cargo fmt`
-- `make test-nvim` (or `nvim/tests/run.sh [filter]`): the Neovim plugin's tests -- each `nvim/tests/*_spec.lua` runs in its own headless Neovim against its own `tradar-server` and an empty SQLite database (`nvim/tests/helpers.lua`). Needs `nvim`, `python3` and (first run) network for telescope/plenary, cloned pinned into `.deps/` by `nvim/tests/deps.sh`; no Docker. CI (`.github/workflows/ci.yml`) runs `make check` + `make test-nvim` on every push.
+- `make test-nvim` (or `nvim/tests/run.sh [filter]`): the Neovim plugin's tests -- each `nvim/tests/*_spec.lua` runs in its own headless Neovim against its own `tradar-server` and an empty SQLite database (`nvim/tests/helpers.lua`). Needs `nvim`, `python3` and (first run) network for telescope/plenary, cloned pinned into `.deps/` by `nvim/tests/deps.sh`; no Docker. CI (`.github/workflows/ci.yml`) runs `make check` + `make test-nvim` + `make test-nvim-postgres` on every push.
+- `make test-nvim-postgres` (`nvim/tests/postgres.sh`): specs marked `-- needs: postgres`, against a throwaway real Postgres (local `/usr/lib/postgresql/*` binaries, else Docker; `TRADAR_TEST_POSTGRES=<url>` uses that server and **drops its `public`/`other` schemas**). `make test-nvim` skips them.
 - Seven connectors' tests (Postgres, MySQL, Redis, Mongo, Elasticsearch, Cassandra, ClickHouse) start a real backend via `testcontainers` and need a Docker daemon. Without Docker: `make test-unit`. With: `make test-docker` (includes `make test-kafka-server`; set `TRADAR_DOCKER_HOST_NETWORK=1` on Docker without a bridge network).
 
 ## Documentation

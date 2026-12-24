@@ -52,14 +52,23 @@ function M.build(base, columns, filter, sort, driver)
     local col = ident(cond.name, driver)
     if cond.op == '~' then
       local pattern, escape = like(cond.value, driver)
+      -- Postgres has no LIKE for numbers, enums, dates...: compare the text.
+      if driver == 'postgres' then col = 'CAST(' .. col .. ' AS text)' end
       where = ('%s %s %s%s'):format(col, driver == 'postgres' and 'ILIKE' or 'LIKE', pattern, escape)
+    elseif cond.value == 'NULL' and (cond.op == '=' or cond.op == '!=') then
+      where = col .. (cond.op == '=' and ' IS NULL' or ' IS NOT NULL')
+    elseif cond.op == '!=' then
+      -- As on the grid, a null is different from any value.
+      where = ('(%s <> %s OR %s IS NULL)'):format(col, literal(cond.value, driver), col)
     else
-      where = ('%s %s %s'):format(col, cond.op == '!=' and '<>' or cond.op, literal(cond.value, driver))
+      where = ('%s %s %s'):format(col, cond.op, literal(cond.value, driver))
     end
   end
   local order
   if sort and columns[sort.col] then
     order = ident(columns[sort.col], driver) .. (sort.desc and ' DESC' or '')
+    -- Nulls last either way, as on the grid (Postgres puts them first in DESC).
+    if driver == 'postgres' and sort.desc then order = order .. ' NULLS LAST' end
   end
   local inner = base:gsub('[%s;]+$', '')
   local sql = 'SELECT * FROM (\n' .. inner .. '\n) AS tradar_q'

@@ -127,3 +127,60 @@ fn joined_column_sources_gives_up_on_a_subquery_or_union() {
         assert_eq!(joined_column_sources(sql, &columns), vec![None], "{sql}");
     }
 }
+
+#[test]
+fn a_quoted_name_is_read_without_its_quotes() {
+    for (sql, table) in [
+        ("SELECT * FROM \"Order Items\" LIMIT 100", "Order Items"),
+        ("SELECT * FROM \"public\".\"users\" u", "public.users"),
+        (
+            "SELECT * FROM public.\"Users\" WHERE id = 1",
+            "public.Users",
+        ),
+        ("SELECT * FROM \"public\".users", "public.users"),
+        ("SELECT * FROM `shop`.`orders` LIMIT 10", "shop.orders"),
+        ("SELECT * FROM \"a\"\"b\"", "a\"b"),
+    ] {
+        assert_eq!(single_table_source(sql).as_deref(), Some(table), "{sql}");
+    }
+    for sql in [
+        "SELECT * FROM \"a.b\"", // a dot in the name reads as schema.table
+        "SELECT * FROM \"users\", \"orders\"",
+        "SELECT * FROM 'users'",
+        "SELECT * FROM generate_series(1, 3)",
+        "SELECT * FROM public.",
+    ] {
+        assert_eq!(single_table_source(sql), None, "{sql}");
+    }
+}
+
+#[test]
+fn only_unquoted_parts_fold_to_lower_case() {
+    assert_eq!(
+        single_table_source_folded("SELECT * FROM Public.\"Users\"").as_deref(),
+        Some("public.Users")
+    );
+    assert_eq!(
+        single_table_source("SELECT * FROM Users").as_deref(),
+        Some("Users")
+    );
+}
+
+#[test]
+fn a_renamed_column_has_no_editable_source() {
+    for sql in [
+        "SELECT person_id AS id FROM orders",
+        "SELECT person_id id, total FROM orders",
+        "SELECT id, max(x) \"id\" FROM orders",
+        "SELECT 1 id FROM orders",
+    ] {
+        assert_eq!(single_table_source(sql), None, "{sql}");
+    }
+    for sql in [
+        "SELECT o.id, o.\"Total\", \"o\".\"x\" FROM orders o",
+        "SELECT id, payload::text, a + b, cast(c AS text) FROM orders",
+        "SELECT *, count(*) FROM orders",
+    ] {
+        assert_eq!(single_table_source(sql).as_deref(), Some("orders"), "{sql}");
+    }
+}

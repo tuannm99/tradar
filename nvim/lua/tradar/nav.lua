@@ -160,11 +160,51 @@ local function bare(name)
   return (last:gsub('^[`"%[]', ''):gsub('[`"%]]$', '')):lower()
 end
 
-local function find_table(entries, name)
+--- Every entry `name` may mean, best kind of match only: `schema.table`
+--- matches that schema's table, never a namesake in another one.
+local function tables_named(entries, name)
   local want = bare(name)
+  local qualifier = tostring(name):match('([^.]+)%.[^.]+$')
+  qualifier = qualifier and bare(qualifier)
+  local found, unsure = {}, {}
   for _, e in ipairs(entries) do
-    if e.name:lower() == want or bare(e.name) == want then return e end
+    if bare(e.name) == want then
+      local schema = type(e.schema) == 'string' and e.schema or e.name:match('([^.]+)%.[^.]+$')
+      if not qualifier or (schema and bare(schema) == qualifier) then
+        found[#found + 1] = e
+      elseif not schema then
+        unsure[#unsure + 1] = e
+      end
+    end
   end
+  return #found > 0 and found or unsure
+end
+
+--- The entry for `name`; among namesakes, the one in `public`, else the first.
+local function find_table(entries, name)
+  local found = tables_named(entries, name)
+  for _, e in ipairs(found) do
+    if e.schema == 'public' then return e end
+  end
+  return found[1]
+end
+
+--- The primary-key columns of `name`, or `nil, why`. When several schemas
+--- have a table of that name and their keys differ, which one the statement
+--- read is unknown here: refused rather than guessed.
+local function primary_key(entries, name)
+  local keys
+  for _, e in ipairs(tables_named(entries, name)) do
+    local k = {}
+    for _, c in ipairs(e.columns or {}) do
+      if c.primary_key then k[#k + 1] = c.name end
+    end
+    if keys and not vim.deep_equal(keys, k) then
+      return nil, ('read-only: several schemas have a `%s` with different keys — write `schema.%s`'):format(name, name)
+    end
+    keys = k
+  end
+  return keys or {}
 end
 
 local function quote_ident(name, driver)
@@ -337,4 +377,5 @@ function M.follow_fk()
 end
 
 ctx.find_table = find_table
+ctx.primary_key = primary_key
 ctx.get_schema = get_schema

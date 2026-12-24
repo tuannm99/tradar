@@ -93,9 +93,9 @@ H.check('omnifunc offers them as well', #omni > 0 and omni[1].word == 'SELECT', 
 -- opening a .tdb opens the connections its fences name
 vim.cmd('enew')
 vim.cmd('edit! ' .. H.tmp .. '/pre.tdb')
-ctx.state.connected.other = nil
-require('tradar').disconnect('other', function() end)
-H.wait(2000, function() return not ctx.state.connected.other end)
+local gone = false
+require('tradar').disconnect('other', function() gone = true end)
+H.wait(2000, function() return gone end)
 vim.bo.filetype = ''
 vim.api.nvim_buf_set_lines(0, 0, -1, false, { '```sql other', 'select 1', '```' })
 vim.bo.filetype = 'tdb'
