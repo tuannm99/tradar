@@ -98,7 +98,7 @@ impl QueryDriver for CassandraDriver {
     }
 
     fn edit_source(&self, query: &str) -> Option<String> {
-        query_driver::single_table_source(query)
+        query_driver::single_table_source_folded(query)
     }
 
     fn edit_sql(&self, edit: &query_driver::RowEdit) -> Option<String> {

@@ -57,7 +57,82 @@ pub fn same_table(query_name: &str, schema_name: &str) -> bool {
 /// the results grid may write to the database, so every case it can't read
 /// with certainty has to come back `None`. Being wrong the other way means
 /// generating an `UPDATE` against the wrong table.
+///
+/// The name comes back without its quotes (`"Order Items"` -> `Order Items`,
+/// `` `db`.`t` `` -> `db.t`), as `quote_identifier` expects it.
 pub fn single_table_source(sql: &str) -> Option<String> {
+    table_source(sql, false)
+}
+
+/// `single_table_source` for a backend that folds unquoted names to lower
+/// case (Postgres, Cassandra): `FROM Users` there *is* `users`, and the
+/// statements built from the answer quote the name, so it has to be the
+/// real one.
+pub fn single_table_source_folded(sql: &str) -> Option<String> {
+    table_source(sql, true)
+}
+
+/// Reads a possibly quoted, possibly dotted name starting at `tokens[at]`:
+/// the name without quotes, and the index after it.
+fn read_name(tokens: &[SqlToken], at: usize, fold: bool) -> Option<(String, usize)> {
+    let mut parts: Vec<String> = Vec::new();
+    let mut need_part = true;
+    let mut next = at;
+    while let Some(token) = tokens.get(next) {
+        let word = token.word.as_str();
+        let quote = word.chars().next().filter(|c| matches!(c, '"' | '`'));
+        if let Some(q) = quote {
+            if !need_part {
+                break; // `users "u"`: an alias
+            }
+            let inner = word.strip_prefix(q)?.strip_suffix(q)?;
+            // Dots separate the parts of the answer, so a dot *inside* a
+            // quoted name cannot be told apart later: refuse.
+            if inner.is_empty() || inner.contains('.') {
+                return None;
+            }
+            parts.push(inner.replace(&format!("{q}{q}"), &q.to_string()));
+            need_part = false;
+        } else if is_identifier(word) && need_part != word.starts_with('.') {
+            for part in word.strip_prefix('.').unwrap_or(word).split('.') {
+                need_part = part.is_empty();
+                if !need_part {
+                    parts.push(if fold {
+                        part.to_lowercase()
+                    } else {
+                        part.to_string()
+                    });
+                }
+            }
+        } else {
+            break;
+        }
+        next += 1;
+    }
+    (!need_part).then(|| (parts.join("."), next))
+}
+
+/// Whether a select-list item renames its value (`person_id AS id`,
+/// `person_id id`). The grid addresses rows by column *name*, so a renamed
+/// column could pass for the key and send an `UPDATE` to another row.
+fn is_renamed(item: &[&SqlToken]) -> bool {
+    let is_name = |w: &str| w.starts_with(['"', '`']) || is_identifier(w);
+    let [.., before, last] = item else {
+        return false;
+    };
+    let (before, last) = (before.word.as_str(), last.word.as_str());
+    is_name(last)
+        && !last.starts_with('.')
+        && !last.eq_ignore_ascii_case("end")
+        && !before.ends_with('.')
+        // After an operator it is an operand (`a + b`, `payload::text`).
+        && (is_name(before)
+            || before.starts_with('\'')
+            || before.ends_with([')', ']'])
+            || before.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn table_source(sql: &str, fold: bool) -> Option<String> {
     let tokens = sql_tokens(strip_leading_comments(sql));
     let first = tokens.first()?;
     if !first.word.eq_ignore_ascii_case("select") {
@@ -86,14 +161,20 @@ pub fn single_table_source(sql: &str) -> Option<String> {
     let from = tokens
         .iter()
         .position(|t| t.depth == 0 && t.word.eq_ignore_ascii_case("from"))?;
-    let table = tokens.get(from + 1)?;
-    if !is_identifier(&table.word) {
+    let top: Vec<&SqlToken> = tokens[1..from]
+        .iter()
+        // The parentheses themselves carry the inner depth; keep the closing
+        // one, `max(x) id` is a rename too.
+        .filter(|t| t.depth == 0 || (t.depth == 1 && t.word == ")"))
+        .collect();
+    if top.split(|t| t.word == ",").any(is_renamed) {
         return None;
     }
+    let (table, after) = read_name(&tokens, from + 1, fold)?;
 
     // Skip an alias (`FROM users u`, `FROM users AS u`) -- it changes
     // nothing about which table the rows came from.
-    let mut next = from + 2;
+    let mut next = after;
     if tokens
         .get(next)
         .is_some_and(|t| t.word.eq_ignore_ascii_case("as"))
@@ -110,8 +191,8 @@ pub fn single_table_source(sql: &str) -> Option<String> {
     // clause this code recognises means the query does something it hasn't
     // been taught to read.
     match tokens.get(next) {
-        None => Some(table.word.clone()),
-        Some(t) if is_clause_keyword(&t.word) => Some(table.word.clone()),
+        None => Some(table),
+        Some(t) if is_clause_keyword(&t.word) => Some(table),
         Some(_) => None,
     }
 }

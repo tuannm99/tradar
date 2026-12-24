@@ -228,7 +228,7 @@ mod cheatsheet;
 impl QueryDriver for PostgresDriver {
     async fn connect(&mut self) -> anyhow::Result<()> {
         // sqlx's own default here is 30s, which against an unreachable
-        // host made the TUI look hung rather than reporting a failed
+        // host made the client look hung rather than reporting a failed
         // connect. Set from the shared budget every connector now honours
         // -- and kept on the pool rather than left to the caller's wrapper,
         // because it also bounds acquires made later, mid-query.
@@ -265,12 +265,8 @@ impl QueryDriver for PostgresDriver {
         Some(query_driver::build_table_ddl(op))
     }
 
-    fn supports_migrations(&self) -> bool {
-        true
-    }
-
     fn edit_source(&self, query: &str) -> Option<String> {
-        query_driver::single_table_source(query)
+        query_driver::single_table_source_folded(query)
     }
 
     fn column_sources(&self, query: &str, columns: &[String]) -> Option<Vec<Option<String>>> {
@@ -283,7 +279,14 @@ impl QueryDriver for PostgresDriver {
         op: tradar_query::CrudOp,
         columns: &[String],
     ) -> Option<String> {
-        Some(query_driver::build_crud_snippet(entry, op, columns))
+        // A table outside `public` is only found by its full name.
+        let mut entry = entry.clone();
+        if let Some(schema) = entry.schema.as_deref().filter(|s| *s != "public")
+            && !entry.name.contains('.')
+        {
+            entry.name = format!("{schema}.{}", entry.name);
+        }
+        Some(query_driver::build_crud_snippet(&entry, op, columns))
     }
 
     async fn ping(&self) -> anyhow::Result<()> {
@@ -326,25 +329,25 @@ impl QueryDriver for PostgresDriver {
         .fetch_all(pool)
         .await?;
 
-        // Foreign keys, one more round trip in the same information_schema
-        // join style as the primary-key subquery above: `key_column_usage`
-        // for the referencing (schema, table, column) side of the
-        // constraint, joined to `constraint_column_usage` for the
-        // referenced side. Keyed by bare table name, not schema-qualified
-        // -- `qualify_colliding_names` below only prefixes a `SchemaInfo`
-        // when its name collides across schemas, and that's rare enough
-        // this stays a known miss rather than resolving it here too.
+        // Foreign keys, from `pg_constraint` rather than information_schema:
+        // that one pairs a composite key's columns wrongly, mixes up
+        // constraints of the same name on two tables, and hides the
+        // referenced side from anyone but the table's owner. The referenced
+        // table is schema-qualified when its bare name would not find it.
         let fk_rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
-            "SELECT kcu.table_schema, kcu.table_name, kcu.column_name, \
-                    ccu.table_name, ccu.column_name \
-             FROM information_schema.table_constraints tc \
-             JOIN information_schema.key_column_usage kcu \
-               ON kcu.constraint_name = tc.constraint_name \
-              AND kcu.table_schema = tc.table_schema \
-             JOIN information_schema.constraint_column_usage ccu \
-               ON ccu.constraint_name = tc.constraint_name \
-              AND ccu.table_schema = tc.table_schema \
-             WHERE tc.constraint_type = 'FOREIGN KEY'",
+            "SELECT n.nspname::text, c.relname::text, a.attname::text, \
+                    CASE WHEN pg_table_is_visible(rc.oid) THEN rc.relname::text \
+                         ELSE rn.nspname || '.' || rc.relname END, \
+                    ra.attname::text \
+             FROM pg_constraint k \
+             CROSS JOIN LATERAL unnest(k.conkey, k.confkey) AS pair(col, ref_col) \
+             JOIN pg_class c ON c.oid = k.conrelid \
+             JOIN pg_namespace n ON n.oid = c.relnamespace \
+             JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = pair.col \
+             JOIN pg_class rc ON rc.oid = k.confrelid \
+             JOIN pg_namespace rn ON rn.oid = rc.relnamespace \
+             JOIN pg_attribute ra ON ra.attrelid = rc.oid AND ra.attnum = pair.ref_col \
+             WHERE k.contype = 'f'",
         )
         .fetch_all(pool)
         .await?;

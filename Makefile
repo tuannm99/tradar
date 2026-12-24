@@ -1,7 +1,7 @@
 DOCKER_SERVICES := postgres mysql redis mongo elasticsearch5 elasticsearch7 elasticsearch8 clickhouse cassandra rabbitmq kafka
 
 .PHONY: help build build-slim run fmt fmt-check clippy check \
-	test test-unit test-docker test-nvim \
+	test test-unit test-docker test-nvim test-nvim-postgres \
 	test-core test-sqlite test-socket test-kafka-server test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse \
 	up down ps
 
@@ -38,6 +38,10 @@ test-nvim: ## Neovim plugin tests (nvim/tests/*_spec.lua, headless, SQLite only;
 	$(CARGO) build -p tradar-server --example greeter_fixture
 	nvim/tests/run.sh $(ONLY)
 
+test-nvim-postgres: ## Neovim plugin specs that need a real Postgres (starts a throwaway one: local binaries, else Docker)
+	$(CARGO) build -p tradar-server
+	nvim/tests/postgres.sh
+
 test: ## Run every test in the workspace (needs Docker for postgres/redis/mongo/elasticsearch)
 	$(CARGO) test --workspace
 
@@ -53,7 +57,7 @@ test-unit: ## Tests that never touch Docker or need Kafka's native toolchain (cm
 
 test-docker: test-postgres test-mysql test-redis test-mongo test-elasticsearch test-cassandra test-clickhouse test-kafka-server ## Every connector whose tests need a Docker daemon (testcontainers)
 
-test-core: ## tradar-core only (storage, capability)
+test-core: ## tradar-core only (connections.toml)
 	$(CARGO) test -p tradar-core --lib
 
 test-sqlite: ## tradar-connector-sqlite only (real temp-file DB, no Docker)

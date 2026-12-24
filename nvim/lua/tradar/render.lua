@@ -16,9 +16,7 @@ local SEP_WIDTH = 3
 --- Past this many display columns, a cell is truncated with a trailing
 --- `…` rather than stretching the column to fit -- one long value (a JSON
 --- blob, a long text field) used to drag every other column far to the
---- right with it, matching nothing the TUI does (its own auto-width caps
---- the same way, `docs/backlog/column-resize-2026-09-24.md`). No manual
---- override here yet (TUI's `<`/`>`) -- `K` on the results buffer previews
+--- right with it. `zw` shows one column in full; `K` on the results buffer previews
 --- a cell's untruncated value instead, see `init.lua`'s `attach_results`.
 M.MAX_COLUMN_WIDTH = 40
 
@@ -224,7 +222,7 @@ function M.table(columns, rows, prev_widths, wide)
 end
 
 --- Documents as a table: one column per field, nested objects flattened to
---- dotted names (`address.city`) like the TUI's grid, arrays kept as compact
+--- dotted names (`address.city`), arrays kept as compact
 --- JSON. Absent fields are empty, real nulls are `NULL`.
 ---
 --- `order` (optional) is the server's own `field_order` for this page
@@ -451,8 +449,7 @@ function M.tsv(columns, rows, with_header)
 end
 
 --- Array of objects, keys in column order. The literal cell text "NULL" --
---- every SQL driver's null sentinel -- becomes a real JSON null, the same
---- rule as the TUI's own JSON export.
+--- every SQL driver's null sentinel -- becomes a real JSON null.
 function M.json(columns, rows)
   local objects = {}
   for _, row in ipairs(rows) do
@@ -494,9 +491,8 @@ function M.entry(entry)
 end
 
 --- Tree navigator: schema/keyspace/database groups, each holding its
---- tables, each collapsible to hide its columns -- same two collapsible
---- levels as the TUI navigator's own `flatten_outline`/`push_table`, minus
---- the extra Tables/Views/Functions/Procedures grouping under a schema
+--- tables, each collapsible to hide its columns -- two collapsible
+--- levels, without an extra Tables/Views/Functions/Procedures grouping under a schema
 --- (not asked for here, and Neovim's panel is one connection at a time so
 --- there's no `[kind]` folder-count pressure the way a cross-connection
 --- tree would have).

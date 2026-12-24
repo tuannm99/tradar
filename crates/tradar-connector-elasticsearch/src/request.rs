@@ -106,29 +106,6 @@ pub(crate) fn validate_json_body(body: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Escapes a string for safe interpolation inside a *single-quoted* shell
-/// argument, using the standard close-quote / escaped-literal-quote /
-/// reopen-quote technique: every `'` becomes `'\''`. Nothing else is special
-/// inside single quotes, so this is sufficient on its own.
-pub(crate) fn shell_escape_single_quoted(s: &str) -> String {
-    s.replace('\'', r"'\''")
-}
-
-pub(crate) fn to_curl(base_url: &str, query: &str) -> Option<String> {
-    let (method, path, body) = parse_query(query)?;
-    let base_url = base_url.trim_end_matches('/');
-    let url = format!("{base_url}/{}", path.trim_start_matches('/'));
-    let url = shell_escape_single_quoted(&url);
-    let method = method.to_uppercase();
-    Some(match body {
-        Some(body) => {
-            let body = shell_escape_single_quoted(&body);
-            format!("curl -X {method} '{url}' -H 'Content-Type: application/json' -d '{body}'")
-        }
-        None => format!("curl -X {method} '{url}'"),
-    })
-}
-
 /// Whether a line opens a new request: an HTTP verb followed by a path,
 /// which is what separates one console request from the next.
 pub(crate) fn starts_request(line: &str) -> bool {

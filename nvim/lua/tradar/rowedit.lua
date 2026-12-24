@@ -18,8 +18,7 @@ local call = ctx.call
 --- Works out, once per result, whether its rows can be addressed: the one
 --- table they came from and the primary-key columns (which must be in the
 --- result). Until it answers -- or if it never can -- the grid stays
---- read-only with `r.edit_reason` saying why, the same rule as the TUI's
---- row edit: a statement that might hit several rows is not one to write
+--- read-only with `r.edit_reason` saying why: a statement that might hit several rows is not one to write
 --- on the user's behalf.
 --- Indices in `cols` of the key columns `keys` (case-insensitive), or nil if
 --- one is missing. Looked up at each write: the flattened columns of a
@@ -48,7 +47,7 @@ ctx.resolve_edit = function(r)
   call('edit.source', { connection = r.conn, query = r.query }, function(src)
     if state.result ~= r then return end
     if not src.table then
-      return fail('read-only: cannot tell which table these rows come from (single-table SELECTs only)')
+      return fail('read-only: cannot tell which table these rows come from (a single-table SELECT, without renamed columns)')
     end
     local function with_keys(keys)
       if state.result ~= r then return end
@@ -66,11 +65,8 @@ ctx.resolve_edit = function(r)
     end
     if src.key_columns and #src.key_columns > 0 then return with_keys(src.key_columns) end
     ctx.get_schema(r.conn, function(entries)
-      local tbl = ctx.find_table(entries, src.table)
-      local keys = {}
-      for _, c in ipairs(tbl and tbl.columns or {}) do
-        if c.primary_key then keys[#keys + 1] = c.name end
-      end
+      local keys, why = ctx.primary_key(entries, src.table)
+      if not keys then return fail(why) end
       with_keys(keys)
     end)
   end, function(err) fail(err) end)

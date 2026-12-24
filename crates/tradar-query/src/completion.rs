@@ -272,7 +272,7 @@ pub(crate) fn sql_tokens(sql: &str) -> Vec<SqlToken> {
     while i < chars.len() {
         let c = chars[i];
         match c {
-            '\'' | '"' => {
+            '\'' | '"' | '`' => {
                 let quote = c;
                 let start = i;
                 i += 1;

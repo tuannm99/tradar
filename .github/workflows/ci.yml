@@ -39,6 +39,10 @@ jobs:
           version: v0.10.4
       - name: make test-nvim
         run: make test-nvim
+      # The runner image ships Postgres' server binaries; postgres.sh starts
+      # a throwaway cluster with them (Docker otherwise).
+      - name: make test-nvim-postgres
+        run: make test-nvim-postgres
 
   docker:
     # The connectors' integration tests against a real backend

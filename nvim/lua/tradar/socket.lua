@@ -54,8 +54,7 @@ end
 
 local function append(buf, lines) require('tradar.tail').append(buf, lines, { input = true }) end
 
---- One `socket.tail.message` as transcript text -- `›`/`‹` for sent/received,
---- same markers `tradar-connector-socket`'s own `format_entry` uses in the TUI.
+--- One `socket.tail.message` as transcript text -- `›`/`‹` for sent/received.
 local function format_message(msg)
   if msg.error then return { '[error] ' .. msg.error } end
   local marker = msg.direction == 'sent' and '›' or '‹'

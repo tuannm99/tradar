@@ -1,10 +1,8 @@
 //! Kafka tail: the first connector this server pushes background
 //! notifications for (`kafka.tail.message`, with no request behind each
 //! one -- see `docs/backlog/push-channel-design-2026-10-14.md`). Not a
-//! `Connector`/`QueryDriver`, and not `tradar-connector-kafka`'s TUI
-//! `KafkaSession` (a `tick()`-driven queue for a render loop, not "push a
-//! line the instant a message arrives"); only the throwaway consumer-group
-//! naming comes from that crate. `server.rs` owns the connection-id/subscription
+//! `QueryDriver`; only the throwaway consumer-group naming comes from
+//! `tradar-connector-kafka`. `server.rs` owns the connection-id/subscription
 //! bookkeeping and the `ClientConnection::notify` wiring; this module only
 //! knows `rdkafka`.
 

@@ -36,8 +36,7 @@ impl Server {
     /// `text` is everything from the start of the buffer up to the cursor
     /// (context -- aliases, `JOIN`, a Mongo `db.<coll>.find({` -- needs the
     /// earlier lines, not just the current one). The partial word being
-    /// typed is derived here, with the same word characters the TUI editor
-    /// uses, so both clients complete identically.
+    /// typed is derived here, so every client completes identically.
     pub(super) fn complete(&self, params: &Value) -> Result<Value, RpcError> {
         let name = str_param(params, "connection")?;
         let text = str_param(params, "text")?;
@@ -101,8 +100,8 @@ impl Server {
     }
 
     /// Only *builds* the statement; running it is the client's explicit
-    /// follow-up `execute`, which keeps the TUI's "show it, run it only
-    /// after a `y`" rule instead of hiding a write inside this call.
+    /// follow-up `execute`, which keeps the "show it, run it only
+    /// once confirmed" rule instead of hiding a write inside this call.
     pub(super) fn edit_sql(&self, params: &Value) -> Result<Value, RpcError> {
         let driver = self.driver(params)?;
         if let Some(insert) = params.get("insert") {

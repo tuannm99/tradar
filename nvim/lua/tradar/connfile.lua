@@ -19,8 +19,8 @@ local CONNECTIONS_TEMPLATE = {
   '',
 }
 
---- `:TradarConnections`: opens the `connections.toml` the server reads (the
---- same file as the TUI) in a buffer -- a commented template when it does
+--- `:TradarConnections`: opens the `connections.toml` the server reads
+--- in a buffer -- a commented template when it does
 --- not exist yet. The server re-reads it on every use, so saving is all it
 --- takes; a save is also checked right away, so a typo is reported there
 --- and not on the next connect.

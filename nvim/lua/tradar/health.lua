@@ -87,7 +87,7 @@ function M.check()
     if e then
       vim.health.warn('connections.list failed: ' .. e)
     elseif #list == 0 then
-      vim.health.warn('no saved connections', { 'add one in the tradar TUI (`a` in the picker) or edit ~/.config/tradar/connections.toml' })
+      vim.health.warn('no saved connections', { 'add one with :TradarAddConnection, or edit connections.toml with :TradarConnections' })
     else
       vim.health.ok(('%d saved connection(s)'):format(#list))
     end

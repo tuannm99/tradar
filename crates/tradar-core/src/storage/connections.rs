@@ -5,7 +5,7 @@ use std::path::PathBuf;
 pub struct SavedConnection {
     pub name: String,
     /// A connector id (e.g. `"postgres"`, `"sqlite"`), matched at runtime
-    /// against `ConnectorDescriptor::id` -- see the "Registry" section in
+    /// against `DriverOpener::id` -- see the "Registry" section in
     /// docs/architecture.md. Not a closed enum: `tradar-core` has no
     /// business knowing the full set of connectors compiled into a given
     /// build.

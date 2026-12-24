@@ -226,7 +226,7 @@ mod cheatsheet;
 impl QueryDriver for MySqlDriver {
     async fn connect(&mut self) -> anyhow::Result<()> {
         // sqlx's own default here is 30s, which against an unreachable
-        // host made the TUI look hung rather than reporting a failed
+        // host made the client look hung rather than reporting a failed
         // connect -- same fix as `tradar-connector-postgres`'s `connect()`.
         self.pool = Some(
             MySqlPoolOptions::new()

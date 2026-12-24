@@ -329,10 +329,6 @@ impl QueryDriver for ElasticsearchDriver {
         Some(vec!["_id".to_string()])
     }
 
-    fn export_curl(&self, query: &str) -> Option<String> {
-        to_curl(&self.base_url, query)
-    }
-
     fn crud_snippet(
         &self,
         entry: &SchemaInfo,

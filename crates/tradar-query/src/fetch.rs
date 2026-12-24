@@ -18,7 +18,7 @@ tokio::task_local! {
 /// How many rows the query running in this task may materialise: whatever
 /// [`with_max_rows`] set (the server asks for far fewer than [`MAX_ROWS`] by
 /// default -- reading rows nobody looks at is where the time and the memory
-/// go), else [`MAX_ROWS`] (the TUI, tests). Drivers call this instead of
+/// go), else [`MAX_ROWS`] (tests). Drivers call this instead of
 /// reading the constant.
 pub fn max_rows() -> usize {
     FETCH_ROWS.try_with(|n| *n).unwrap_or(MAX_ROWS)

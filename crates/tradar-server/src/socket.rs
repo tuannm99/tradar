@@ -1,9 +1,8 @@
 //! Socket tail: raw TCP, netcat-style, over the same push-channel this
 //! server already built for Kafka (`kafka.rs`'s sibling module -- same
 //! `ClientConnection`/notification mechanism, see
-//! `docs/backlog/push-channel-design-2026-10-14.md`). The TUI's
-//! `SocketSession` (a `tick()`-driven queue for a render loop) is not used;
-//! only the hex preview comes from `tradar-connector-socket`.
+//! `docs/backlog/push-channel-design-2026-10-14.md`). Only
+//! the hex preview comes from `tradar-connector-socket`.
 //!
 //! Unlike Kafka (a tail is a throwaway consumer against an already-probed
 //! broker, decoupled from `kafka.connect`), a Socket "connection" *is* the

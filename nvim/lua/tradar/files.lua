@@ -1,6 +1,5 @@
 -- Saving and finding query files. Two places a query can live:
---   the library   `queries_dir` (default ~/.config/tradar/queries, the same
---                 directory the TUI saves to): every query in one spot,
+--   the library   `queries_dir` (default ~/.config/tradar/queries): every query in one spot,
 --                 browsed with `:TradarOpen`, whatever project you are in
 --   here          a path next to your project, saved/opened like any file
 -- `:TradarSave` writes to the library, `:TradarSaveHere` next to the buffer
@@ -25,8 +24,7 @@ end
 
 --- Where `input` goes in the library: a bare name or `folder/name` lands
 --- under `queries_dir` (with `.sql` added when there is no extension);
---- `/abs`, `~/x`, `./x` and `../x` are taken as typed. Same rules as the
---- TUI's `resolve_query_path`. `..` inside a library name is refused.
+--- `/abs`, `~/x`, `./x` and `../x` are taken as typed. `..` inside a library name is refused.
 function M.resolve_library(input)
   input = vim.trim(input or '')
   if input == '' then return nil, 'empty name' end

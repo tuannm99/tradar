@@ -1,7 +1,7 @@
 //! What completion offers for one connection: the driver's own vocabulary
 //! (`QueryDriver::keywords`) plus the connected schema's table and column
-//! names, and how a typed prefix is matched against them. No UI here -- the
-//! TUI's popup and `tradar-server`'s `complete` both build on it.
+//! names, and how a typed prefix is matched against them. No UI here --
+//! `tradar-server`'s `complete` builds on it.
 
 use crate::{SchemaInfo, same_table};
 

@@ -106,7 +106,7 @@ Filetype của file không phải `tdb` (gõ `:set ft?`). Thường gặp khi pl
 
 ## Không sửa được ô / xoá được dòng trong kết quả
 
-Kết quả chỉ sửa được khi đến từ **một bảng có khoá chính** và cột khoá có trong kết quả. Plugin sẽ nói rõ lý do cụ thể. Với kết quả `JOIN` nhiều bảng thì không sửa được.
+Kết quả chỉ sửa được khi đến từ **một bảng có khoá chính** và cột khoá có trong kết quả. Plugin sẽ nói rõ lý do cụ thể. Với kết quả `JOIN` nhiều bảng thì không sửa được; select list có cột đổi tên (`person_id AS id`) cũng vậy, vì lưới tìm dòng theo tên cột. Nếu nhiều schema có bảng cùng tên mà khoá khác nhau, hãy viết `schema.bảng`.
 
 ## Kết quả bị cắt
 

@@ -157,7 +157,7 @@ impl Server {
             ))
         })?;
         let driver = opener.open(&saved.target).await?;
-        // A failed schema load still connects, as in the TUI: completion
+        // A failed schema load still connects: completion
         // just has no schema names to offer.
         let schema = driver.list_schema().await.unwrap_or_default();
         let source = Arc::new(CompletionSource::new(driver.keywords(), &schema));
